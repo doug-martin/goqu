@@ -536,6 +536,31 @@ func (esgs *expressionSQLGeneratorSuite) TestGenerate_AliasedExpression() {
 	)
 }
 
+// pointers to bools and named bools are written inline like bools, IS $1 is invalid SQL
+func (esgs *expressionSQLGeneratorSuite) TestGenerate_BooleanExpressionBoolKinds() {
+	type flag bool
+	ident := exp.NewIdentifierExpression("", "", "a")
+
+	esgs.assertCases(
+		sqlgen.NewExpressionSQLGenerator("test", sqlgen.DefaultDialectOptions()),
+		expressionTestCase{val: ident.Eq(ptrTo(true)), sql: `("a" IS TRUE)`},
+		expressionTestCase{val: ident.Eq(ptrTo(true)), sql: `("a" IS TRUE)`, isPrepared: true},
+		expressionTestCase{val: ident.Neq(ptrTo(false)), sql: `("a" IS NOT FALSE)`, isPrepared: true},
+		expressionTestCase{val: ident.Is(flag(true)), sql: `("a" IS TRUE)`, isPrepared: true},
+		expressionTestCase{val: ident.IsNot(ptrTo(flag(false))), sql: `("a" IS NOT FALSE)`, isPrepared: true},
+		expressionTestCase{val: exp.Ex{"a": ptrTo(false)}, sql: `("a" IS FALSE)`, isPrepared: true},
+		expressionTestCase{val: exp.NewBooleanExpression(exp.IsOp, ident, (*bool)(nil)), sql: `("a" IS NULL)`},
+		expressionTestCase{val: ident.Is(exp.NewLiteralExpression("UNKNOWN")), sql: `("a" IS UNKNOWN)`, isPrepared: true},
+	)
+
+	opts := sqlgen.DefaultDialectOptions()
+	opts.UseLiteralIsBools = false
+	esgs.assertCases(
+		sqlgen.NewExpressionSQLGenerator("test", opts),
+		expressionTestCase{val: ident.Eq(ptrTo(true)), sql: `("a" IS ?)`, isPrepared: true, args: []interface{}{true}},
+	)
+}
+
 func (esgs *expressionSQLGeneratorSuite) TestGenerate_BooleanExpressionAliased() {
 	ident := exp.NewIdentifierExpression("", "", "a")
 
