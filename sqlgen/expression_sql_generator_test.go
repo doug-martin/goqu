@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"testing"
 	"time"
@@ -186,6 +187,25 @@ func (esgs *expressionSQLGeneratorSuite) TestGenerate_FloatTypes() {
 
 		expressionTestCase{val: &float, sql: "0"},
 		expressionTestCase{val: &float, sql: "?", isPrepared: true, args: []interface{}{float}},
+	)
+}
+
+func (esgs *expressionSQLGeneratorSuite) TestGenerate_NonFiniteFloatTypes() {
+	esgs.assertCases(
+		sqlgen.NewExpressionSQLGenerator("test", sqlgen.DefaultDialectOptions()),
+		expressionTestCase{
+			val: math.NaN(),
+			err: "goqu: cannot write the non-finite float NaN as a SQL literal, use a prepared statement",
+		},
+		expressionTestCase{
+			val: math.Inf(1),
+			err: "goqu: cannot write the non-finite float +Inf as a SQL literal, use a prepared statement",
+		},
+		expressionTestCase{
+			val: float32(math.Inf(-1)),
+			err: "goqu: cannot write the non-finite float -Inf as a SQL literal, use a prepared statement",
+		},
+		expressionTestCase{val: math.Inf(1), sql: "?", isPrepared: true, args: []interface{}{math.Inf(1)}},
 	)
 }
 

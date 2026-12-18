@@ -546,6 +546,11 @@ func (esg *expressionSQLGenerator) literalFloat(b sb.SQLBuilder, f float64) {
 		esg.placeHolderSQL(b, f)
 		return
 	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		// strconv writes NaN, +Inf and -Inf, which SQL reads as column names instead of numbers
+		b.SetError(errors.New("cannot write the non-finite float %v as a SQL literal, use a prepared statement", f))
+		return
+	}
 	b.WriteFloat(f)
 }
 
