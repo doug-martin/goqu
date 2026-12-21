@@ -751,12 +751,12 @@ func (esg *expressionSQLGenerator) booleanExpressionSQL(b sb.SQLBuilder, operato
 
 	if (operatorOp == exp.IsOp || operatorOp == exp.IsNotOp) && esg.dialectOptions.UseLiteralIsBools {
 		// these values must be interpolated because preparing them generates invalid SQL
-		switch rhs {
-		case true:
+		switch {
+		case isBoolValue(rhs) && reflect.Indirect(reflect.ValueOf(rhs)).Bool():
 			rhs = TrueLiteral
-		case false:
+		case isBoolValue(rhs):
 			rhs = FalseLiteral
-		case nil:
+		case rhs == nil:
 			rhs = exp.NewLiteralExpression(string(esg.dialectOptions.Null))
 		}
 	}
