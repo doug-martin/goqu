@@ -163,6 +163,32 @@ func (ets *exTestSuite) TestToExpression() {
 	}
 }
 
+func (ets *exTestSuite) TestToExpression_rangeOpWithoutRangeVal() {
+	// Skipping such an Op would drop the range from the WHERE clause (e.g. DELETE ... WHERE ("b" = 2)) instead of failing.
+	testCases := []struct {
+		ExMap exp.Ex
+		Err   string
+	}{
+		{
+			ExMap: exp.Ex{"a": exp.Op{"between": []int{1, 5}}, "b": 2},
+			Err:   "goqu: between requires a RangeVal (e.g. goqu.Range(start, end)), got []int",
+		},
+		{
+			ExMap: exp.Ex{"a": exp.Op{"notBetween": nil}},
+			Err:   "goqu: notBetween requires a RangeVal (e.g. goqu.Range(start, end)), got <nil>",
+		},
+		{
+			ExMap: exp.Ex{"a": exp.Op{"between": "a", "gt": "m"}},
+			Err:   "goqu: between requires a RangeVal (e.g. goqu.Range(start, end)), got string",
+		},
+	}
+
+	for _, tc := range testCases {
+		_, err := tc.ExMap.ToExpressions()
+		ets.EqualError(err, tc.Err)
+	}
+}
+
 type exOrTestSuite struct {
 	suite.Suite
 }
@@ -317,4 +343,12 @@ func (ets *exOrTestSuite) TestToExpression() {
 			ets.EqualError(err, tc.Err)
 		}
 	}
+}
+
+func (ets *exOrTestSuite) TestToExpression_rangeOpWithoutRangeVal() {
+	_, err := exp.ExOr{"a": exp.Op{"between": []int{1, 5}}, "b": 2}.ToExpressions()
+	ets.EqualError(err, "goqu: between requires a RangeVal (e.g. goqu.Range(start, end)), got []int")
+
+	_, err = exp.ExOr{"a": exp.Op{"notBetween": []int{1, 5}}}.ToExpressions()
+	ets.EqualError(err, "goqu: notBetween requires a RangeVal (e.g. goqu.Range(start, end)), got []int")
 }
