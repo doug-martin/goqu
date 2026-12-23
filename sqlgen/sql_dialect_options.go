@@ -84,7 +84,7 @@ type (
 		// The RESTRICT fragment to use when generating sql. (DEFAULT=[]byte(" RESTRICT"))
 		RestrictFragment []byte
 		// The SQL fragment to use when generating insert sql and using
-		// DEFAULT VALUES (e.g. postgres="DEFAULT VALUES", mysql="", sqlite3=""). (DEFAULT=[]byte(" DEFAULT VALUES"))
+		// DEFAULT VALUES (e.g. postgres=" DEFAULT VALUES", mysql=" () VALUES ()"). (DEFAULT=[]byte(" DEFAULT VALUES"))
 		DefaultValuesFragment []byte
 		// The SQL fragment to use when generating insert sql and listing columns using a VALUES clause
 		// (DEFAULT=[]byte(" VALUES "))
