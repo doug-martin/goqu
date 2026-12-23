@@ -1353,6 +1353,51 @@ func (rt *reflectTest) TestGetSliceElementType() {
 	}
 }
 
+type (
+	recursiveNode struct {
+		ID     int            `db:"id"`
+		Parent *recursiveNode `db:"parent"`
+	}
+	recursiveUser struct {
+		ID   int            `db:"id"`
+		Team *recursiveTeam `db:"team"`
+	}
+	recursiveTeam struct {
+		Name    string         `db:"name"`
+		Owner   *recursiveUser `db:"owner"`
+		Address recursivePlace `db:"address"`
+		Billing recursivePlace `db:"billing"`
+	}
+	recursivePlace struct {
+		City string `db:"city"`
+	}
+	RecursiveEmbedded struct {
+		*RecursiveEmbedded
+		ID int `db:"id"`
+	}
+	recursiveOpaque struct {
+		ID     int              `db:"id"`
+		Parent *recursiveOpaque `db:"parent" goqu:"opaque"`
+	}
+)
+
+func (rt *reflectTest) TestGetColumnMap_recursiveStructs() {
+	for _, tc := range []struct {
+		val  interface{}
+		cols []string
+	}{
+		{val: recursiveNode{}, cols: []string{"id"}},
+		// a struct is only left out inside of itself, not when it is used by two fields
+		{val: recursiveUser{}, cols: []string{"id", "team.address.city", "team.billing.city", "team.name"}},
+		{val: RecursiveEmbedded{}, cols: []string{"id"}},
+		{val: recursiveOpaque{}, cols: []string{"id", "parent"}},
+	} {
+		cm, err := util.GetColumnMap(tc.val)
+		rt.NoError(err)
+		rt.Equal(tc.cols, cm.Cols())
+	}
+}
+
 func (rt *reflectTest) TestAppendSliceElement() {
 	type MyStruct struct{}
 
