@@ -383,6 +383,10 @@ func (sds *selectDatasetSuite) TestCompoundFromSelf() {
 			clauses: exp.NewSelectClauses().SetFrom(exp.NewColumnListExpression(bd.Limit(10).As("t1"))),
 		},
 		selectTestCase{
+			ds:      bd.Offset(10).CompoundFromSelf(),
+			clauses: exp.NewSelectClauses().SetFrom(exp.NewColumnListExpression(bd.Offset(10).As("t1"))),
+		},
+		selectTestCase{
 			ds: bd.Order(goqu.C("a").Asc()).CompoundFromSelf(),
 			clauses: exp.NewSelectClauses().
 				SetFrom(exp.NewColumnListExpression(bd.Order(goqu.C("a").Asc()).As("t1"))),

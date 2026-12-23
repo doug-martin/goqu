@@ -549,9 +549,9 @@ func (sd *SelectDataset) withCompound(ct exp.CompoundType, other exp.AppendableE
 }
 
 // Used internally to determine if the dataset needs to use iteself as a source.
-// If the dataset has an order or limit it will select from itself
+// If the dataset has an order, limit or offset it will select from itself
 func (sd *SelectDataset) CompoundFromSelf() *SelectDataset {
-	if sd.clauses.HasOrder() || sd.clauses.HasLimit() {
+	if sd.clauses.HasOrder() || sd.clauses.HasLimit() || sd.clauses.Offset() > 0 {
 		return sd.FromSelf()
 	}
 	return sd.copy(sd.clauses)
