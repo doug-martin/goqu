@@ -767,6 +767,15 @@ func (pt *postgresTest) TestOrderByFunction() {
 	}, entries)
 }
 
+func (pt *postgresTest) TestCompoundWithOffset() {
+	// the offset belongs to the first query, not to the result of the UNION ALL
+	first := pt.db.From("entry").Select("int").Where(goqu.C("int").Lt(3)).Offset(4)
+	second := pt.db.From("entry").Select("int").Where(goqu.C("int").Eq(9))
+	var ints []int
+	pt.NoError(first.UnionAll(second).ScanVals(&ints))
+	pt.Equal([]int{9}, ints)
+}
+
 func TestPostgresSuite(t *testing.T) {
 	suite.Run(t, new(postgresTest))
 }
