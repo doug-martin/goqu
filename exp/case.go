@@ -1,5 +1,7 @@
 package exp
 
+import "slices"
+
 type (
 	caseElse struct {
 		result interface{}
@@ -65,7 +67,7 @@ func (c caseExpression) Value(value interface{}) CaseExpression {
 }
 
 func (c caseExpression) When(condition, result interface{}) CaseExpression {
-	c.whens = append(c.whens, NewCaseWhen(condition, result))
+	c.whens = append(slices.Clip(c.whens), NewCaseWhen(condition, result))
 	return c
 }
 

@@ -1,5 +1,7 @@
 package exp
 
+import "slices"
+
 type (
 	DeleteClauses interface {
 		HasFrom() bool
@@ -73,7 +75,7 @@ func (dc *deleteClauses) CommonTables() []CommonTableExpression {
 
 func (dc *deleteClauses) CommonTablesAppend(cte CommonTableExpression) DeleteClauses {
 	ret := dc.clone()
-	ret.commonTables = append(ret.commonTables, cte)
+	ret.commonTables = append(slices.Clip(ret.commonTables), cte)
 	return ret
 }
 
