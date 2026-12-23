@@ -59,6 +59,7 @@ type (
 
 		CommonTables() []CommonTableExpression
 		CommonTablesAppend(cte CommonTableExpression) SelectClauses
+		ClearCommonTables() SelectClauses
 
 		Windows() []WindowExpression
 		SetWindows(ws []WindowExpression) SelectClauses
@@ -140,6 +141,12 @@ func (c *selectClauses) CommonTables() []CommonTableExpression {
 func (c *selectClauses) CommonTablesAppend(cte CommonTableExpression) SelectClauses {
 	ret := c.clone()
 	ret.commonTables = append(ret.commonTables, cte)
+	return ret
+}
+
+func (c *selectClauses) ClearCommonTables() SelectClauses {
+	ret := c.clone()
+	ret.commonTables = nil
 	return ret
 }
 
