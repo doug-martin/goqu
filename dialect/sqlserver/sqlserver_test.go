@@ -319,6 +319,17 @@ func (sst *sqlserverTest) TestLimitOffset() {
 	sst.Equal(uint32(2), e.ID)
 }
 
+func (sst *sqlserverTest) TestCompoundWithLimit() {
+	entries := sst.db.From("entry").Select("int")
+	var ints []int
+	sst.NoError(entries.Where(goqu.C("int").Lt(3)).
+		UnionAll(entries.Where(goqu.C("int").Gt(6))).
+		Order(goqu.C("int").Desc()).
+		Limit(2).
+		ScanVals(&ints))
+	sst.Equal([]int{9, 8}, ints)
+}
+
 func (sst *sqlserverTest) TestLimitOffsetParameterized() {
 	ds := sst.db.From("entry").Prepared(true).Where(goqu.C("id").Gte(1)).Limit(1)
 	var e entry
