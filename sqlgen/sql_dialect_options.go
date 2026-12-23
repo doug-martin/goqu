@@ -54,6 +54,12 @@ type (
 		// Set to false if the dialect does not require expressions to be wrapped in parens (DEFAULT=true)
 		WrapCompoundsInParens bool
 
+		// Set to true if an INSERT ... SELECT needs a WHERE clause before an ON CONFLICT clause (e.g. sqlite3, which parses
+		// the ON as a join condition otherwise). A query that could end with its FROM clause is written as
+		// SELECT * FROM (query) WHERE 1.
+		// (DEFAULT=false)
+		InsertSelectOnConflictNeedsWhere bool
+
 		// Set to true if window function are supported in SELECT statement. (DEFAULT=true)
 		SupportsWindowFunction bool
 
