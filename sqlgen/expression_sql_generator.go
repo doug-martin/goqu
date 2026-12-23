@@ -1160,13 +1160,34 @@ func (esg *expressionSQLGenerator) compoundExpressionSQL(b sb.SQLBuilder, compou
 	case exp.IntersectAllCompoundType:
 		b.Write(esg.dialectOptions.IntersectAllFragment)
 	}
-	if esg.dialectOptions.WrapCompoundsInParens {
+	switch {
+	case esg.dialectOptions.WrapCompoundsInParens:
 		b.WriteRunes(esg.dialectOptions.LeftParenRune)
 		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
 		b.WriteRunes(esg.dialectOptions.RightParenRune)
-	} else {
+	case needsCompoundGrouping(compound.RHS()):
+		// without parens the clauses of the nested query would become part of the outer one
+		b.Write(esg.dialectOptions.SelectClause).
+			WriteRunes(esg.dialectOptions.SpaceRune, esg.dialectOptions.StarRune).
+			Write(esg.dialectOptions.FromFragment).
+			WriteRunes(esg.dialectOptions.SpaceRune, esg.dialectOptions.LeftParenRune)
+		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
+		b.WriteRunes(esg.dialectOptions.RightParenRune).Write(esg.dialectOptions.AsFragment)
+		esg.Generate(b, exp.NewIdentifierExpression("", "t1", ""))
+	default:
 		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
 	}
+}
+
+// needsCompoundGrouping returns true if the right hand side of a compound cannot be written after it without parens,
+// because it is a compound itself or has a WITH clause.
+func needsCompoundGrouping(rhs exp.AppendableExpression) bool {
+	ds, ok := rhs.(interface{ GetClauses() exp.SelectClauses })
+	if !ok {
+		return false
+	}
+	c := ds.GetClauses()
+	return len(c.Compounds()) > 0 || len(c.CommonTables()) > 0
 }
 
 // Generates SQL for a CaseExpression

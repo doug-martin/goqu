@@ -289,6 +289,23 @@ func (pt *postgresTest) TestCount() {
 	pt.Equal(int64(0), count)
 }
 
+func (pt *postgresTest) TestCompoundGrouping() {
+	ints := func(vals ...interface{}) *goqu.SelectDataset {
+		return pt.db.From("entry").Select("int").Where(goqu.C("int").In(vals...))
+	}
+	var got []int
+	pt.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanVals(&got))
+	pt.Equal([]int{2}, got)
+
+	got = nil
+	pt.NoError(ints(1).UnionAll(ints(1).Union(ints(1))).ScanVals(&got))
+	pt.Equal([]int{1, 1}, got)
+
+	got = nil
+	pt.NoError(ints(1).With("q", ints(2, 3)).Union(ints(2)).Intersect(goqu.From("q")).ScanVals(&got))
+	pt.Equal([]int{2}, got)
+}
+
 func (pt *postgresTest) TestInsert() {
 	ds := pt.db.From("entry")
 	now := time.Now()

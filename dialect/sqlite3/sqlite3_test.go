@@ -150,6 +150,23 @@ func (st *sqlite3Suite) TestCompoundQueries() {
 	st.Equal([]int64{6, 7, 8, 9}, ids)
 }
 
+func (st *sqlite3Suite) TestCompoundGrouping() {
+	ints := func(vals ...interface{}) *goqu.SelectDataset {
+		return st.db.From("entry").Select("int").Where(goqu.C("int").In(vals...))
+	}
+	var got []int
+	st.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanVals(&got))
+	st.Equal([]int{2}, got)
+
+	got = nil
+	st.NoError(ints(1).UnionAll(ints(1).Union(ints(1))).ScanVals(&got))
+	st.Equal([]int{1, 1}, got)
+
+	got = nil
+	st.NoError(ints(1).With("q", ints(2, 3)).Union(ints(2)).Intersect(goqu.From("q")).ScanVals(&got))
+	st.Equal([]int{2}, got)
+}
+
 func (st *sqlite3Suite) TestQuery() {
 	ds := st.db.From("entry")
 	floatVal := float64(0)

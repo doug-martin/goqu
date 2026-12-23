@@ -544,8 +544,31 @@ func (sd *SelectDataset) IntersectAll(other *SelectDataset) *SelectDataset {
 func (sd *SelectDataset) withCompound(ct exp.CompoundType, other exp.AppendableExpression) *SelectDataset {
 	ce := exp.NewCompoundExpression(ct, other)
 	ret := sd.CompoundFromSelf()
+	if isIntersect(ct) && ret.hasUnion() {
+		// INTERSECT binds tighter than UNION in most databases: a UNION b INTERSECT c is a UNION (b INTERSECT c)
+		// The CTEs stay on the outer query, so other can use them too.
+		ctes := ret.clauses.CommonTables()
+		ret = ret.copy(ret.clauses.ClearCommonTables()).FromSelf()
+		for _, cte := range ctes {
+			ret.clauses = ret.clauses.CommonTablesAppend(cte)
+		}
+	}
 	ret.clauses = ret.clauses.CompoundsAppend(ce)
 	return ret
+}
+
+func isIntersect(ct exp.CompoundType) bool {
+	return ct == exp.IntersectCompoundType || ct == exp.IntersectAllCompoundType
+}
+
+// Returns true if the dataset is already combined with another one by a UNION or UNION ALL
+func (sd *SelectDataset) hasUnion() bool {
+	for _, ce := range sd.clauses.Compounds() {
+		if !isIntersect(ce.Type()) {
+			return true
+		}
+	}
+	return false
 }
 
 // Used internally to determine if the dataset needs to use iteself as a source.
