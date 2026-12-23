@@ -357,6 +357,22 @@ func (mt *mysqlTest) TestInsertReturning() {
 	mt.Error(err)
 }
 
+func (mt *mysqlTest) TestInsertDefaultValues() {
+	mt.NoError(mt.db.WithTx(func(tx *goqu.TxDatabase) error {
+		if _, err := tx.Exec("CREATE TEMPORARY TABLE `defaults` (`id` INT AUTO_INCREMENT PRIMARY KEY, `a` INT DEFAULT 7)"); err != nil {
+			return err
+		}
+		if _, err := tx.Insert("defaults").Executor().Exec(); err != nil {
+			return err
+		}
+		var a int
+		found, err := tx.From("defaults").Select("a").ScanVal(&a)
+		mt.True(found)
+		mt.Equal(7, a)
+		return err
+	}))
+}
+
 func (mt *mysqlTest) TestUpdate() {
 	ds := mt.db.From("entry")
 	var e entry

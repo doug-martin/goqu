@@ -38,7 +38,6 @@ func DialectOptions() *goqu.SQLDialectOptions {
 	opts.PlaceHolderFragment = []byte("@p")
 	opts.LimitFragment = []byte(" TOP ")
 	opts.IncludePlaceholderNum = true
-	opts.DefaultValuesFragment = []byte("")
 	opts.BinaryLiteralPrefix = []byte("0x")
 	opts.BinaryLiteralSuffix = []byte("")
 	opts.BinaryLiteralBytes = []byte{0}
