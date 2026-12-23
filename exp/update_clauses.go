@@ -1,5 +1,7 @@
 package exp
 
+import "slices"
+
 type (
 	UpdateClauses interface {
 		HasTable() bool
@@ -78,7 +80,7 @@ func (uc *updateClauses) CommonTables() []CommonTableExpression {
 
 func (uc *updateClauses) CommonTablesAppend(cte CommonTableExpression) UpdateClauses {
 	ret := uc.clone()
-	ret.commonTables = append(ret.commonTables, cte)
+	ret.commonTables = append(slices.Clip(ret.commonTables), cte)
 	return ret
 }
 

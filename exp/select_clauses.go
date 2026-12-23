@@ -1,5 +1,7 @@
 package exp
 
+import "slices"
+
 type (
 	SelectClauses interface {
 		HasSources() bool
@@ -139,7 +141,7 @@ func (c *selectClauses) CommonTables() []CommonTableExpression {
 
 func (c *selectClauses) CommonTablesAppend(cte CommonTableExpression) SelectClauses {
 	ret := c.clone()
-	ret.commonTables = append(ret.commonTables, cte)
+	ret.commonTables = append(slices.Clip(ret.commonTables), cte)
 	return ret
 }
 
@@ -381,7 +383,7 @@ func (c *selectClauses) Compounds() []CompoundExpression {
 
 func (c *selectClauses) CompoundsAppend(ce CompoundExpression) SelectClauses {
 	ret := c.clone()
-	ret.compounds = append(ret.compounds, ce)
+	ret.compounds = append(slices.Clip(ret.compounds), ce)
 	return ret
 }
 
@@ -397,7 +399,7 @@ func (c *selectClauses) SetWindows(ws []WindowExpression) SelectClauses {
 
 func (c *selectClauses) WindowsAppend(ws ...WindowExpression) SelectClauses {
 	ret := c.clone()
-	ret.windows = append(ret.windows, ws...)
+	ret.windows = append(slices.Clip(ret.windows), ws...)
 	return ret
 }
 
