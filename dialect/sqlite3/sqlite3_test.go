@@ -517,6 +517,39 @@ func (st *sqlite3Suite) TestInsert_OnConflictDoNothingTarget() {
 	st.Equal(int64(1), count)
 }
 
+func (st *sqlite3Suite) TestInsertFromSelect_OnConflict() {
+	st.NoError(st.db.WithTx(func(tx *goqu.TxDatabase) error {
+		_, err := tx.Exec("CREATE TEMPORARY TABLE `upsert` (`id` INTEGER PRIMARY KEY, `val` INTEGER);" +
+			"INSERT INTO `upsert` VALUES (1, -1), (2, -1)")
+		if err != nil {
+			return err
+		}
+		update := goqu.DoUpdate("id", goqu.Record{"val": goqu.L("excluded.val")})
+		entries := tx.From("entry").Select("id", "int")
+		for _, source := range []*goqu.SelectDataset{
+			entries,
+			entries.Where(goqu.C("id").Lt(3)),
+			entries.Order(goqu.C("id").Asc()).Limit(3),
+			entries.Order(),
+			entries.GroupBy("id", "int"),
+			entries.Where(goqu.C("id").Lt(3)).Union(entries),
+			entries.Union(entries).Order(goqu.C("id").Asc()),
+		} {
+			for _, conflict := range []exp.ConflictExpression{update, goqu.DoNothing()} {
+				ds := tx.Insert("upsert").Cols("id", "val").FromQuery(source).OnConflict(conflict)
+				_, err := ds.Executor().Exec()
+				st.NoError(err)
+				_, err = ds.Prepared(true).Executor().Exec()
+				st.NoError(err)
+			}
+		}
+		var vals []int
+		st.NoError(tx.From("upsert").Select("val").Order(goqu.C("id").Asc()).ScanVals(&vals))
+		st.Equal([]int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, vals)
+		return nil
+	}))
+}
+
 func (st *sqlite3Suite) TestInsert_OnConflict() {
 	ds := st.db.From("entry")
 	now := time.Now()

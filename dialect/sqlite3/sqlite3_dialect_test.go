@@ -104,6 +104,36 @@ func (sds *sqlite3DialectSuite) TestTruncate() {
 	)
 }
 
+func (sds *sqlite3DialectSuite) TestInsertFromSelectOnConflict() {
+	ds := goqu.Dialect("sqlite3").Insert("a").OnConflict(goqu.DoNothing().TargetCols("id"))
+	b := sds.GetDs("b")
+	sds.assertSQL(
+		// without a WHERE clause SQLite parses the ON of the ON CONFLICT clause as a join condition
+		sqlTestCase{
+			ds:  ds.FromQuery(b),
+			sql: "INSERT INTO `a` SELECT * FROM (SELECT * FROM `b`) WHERE 1 ON CONFLICT  (`id`) DO NOTHING ",
+		},
+		sqlTestCase{
+			ds:  ds.Cols("id").FromQuery(b.Select("id")),
+			sql: "INSERT INTO `a` (`id`) SELECT * FROM (SELECT `id` FROM `b`) WHERE 1 ON CONFLICT  (`id`) DO NOTHING ",
+		},
+		sqlTestCase{
+			ds:  ds.Rows(b.Where(goqu.C("id").Gt(1))),
+			sql: "INSERT INTO `a` SELECT * FROM `b` WHERE (`id` > 1) ON CONFLICT  (`id`) DO NOTHING ",
+		},
+		sqlTestCase{
+			ds: ds.FromQuery(b.Where(goqu.C("id").Gt(1)).Union(b)),
+			sql: "INSERT INTO `a` SELECT * FROM (SELECT * FROM `b` WHERE (`id` > 1) UNION SELECT * FROM `b`) WHERE 1" +
+				" ON CONFLICT  (`id`) DO NOTHING ",
+		},
+		sqlTestCase{
+			ds:  ds.FromQuery(b.Order(goqu.C("id").Asc())),
+			sql: "INSERT INTO `a` SELECT * FROM `b` ORDER BY `id` ASC ON CONFLICT  (`id`) DO NOTHING ",
+		},
+		sqlTestCase{ds: ds.ClearOnConflict().FromQuery(b), sql: "INSERT INTO `a` SELECT * FROM `b`"},
+	)
+}
+
 func (sds *sqlite3DialectSuite) TestCompoundExpressions() {
 	ds1 := sds.GetDs("test").Select("a")
 	ds2 := sds.GetDs("test2").Select("b")
