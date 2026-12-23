@@ -74,8 +74,8 @@ func lte(lhs Expression, rhs interface{}) BooleanExpression {
 func inNotIn(lhs Expression, op BooleanOperation, vals ...interface{}) BooleanExpression {
 	if len(vals) == 1 {
 		valType := reflect.Indirect(reflect.ValueOf(vals[0]))
-		// a single binary/JSON value is one element of the list, not the list itself
-		if valType.Kind() == reflect.Slice && !isBytesValue(vals[0]) {
+		// a single binary/JSON value or driver.Valuer is one element of the list, not the list itself
+		if valType.Kind() == reflect.Slice && !isSingleValue(vals[0]) {
 			return NewBooleanExpression(op, lhs, vals[0])
 		}
 		if _, ok := vals[0].(AppendableExpression); ok {
@@ -166,14 +166,22 @@ func checkLikeExp(op BooleanOperation, lhs Expression, val interface{}, invert b
 	return NewBooleanExpression(op, lhs, rhs)
 }
 
-// isBytesValue returns true for values that are a single binary/JSON value rather than a list of values.
-func isBytesValue(v any) bool {
-	switch v.(type) {
-	case []byte, *[]byte, json.RawMessage, *json.RawMessage:
-		return true
-	default:
-		return false
+var byteType = reflect.TypeOf(byte(0))
+
+// isSingleValue returns true for slices that are written as a single value rather than a list of values: byte slices
+// (binary or JSON) and slices with a driver.Valuer (e.g. pq.StringArray).
+func isSingleValue(v any) bool {
+	if valuer, ok := v.(driver.Valuer); ok {
+		dVal, err := valuer.Value()
+		// a slice returned by the Valuer is written as a list
+		return err != nil || !isList(dVal)
 	}
+	return !isList(v)
+}
+
+func isList(v any) bool {
+	rv := reflect.Indirect(reflect.ValueOf(v))
+	return rv.Kind() == reflect.Slice && rv.Type().Elem() != byteType
 }
 
 // checks a boolean operation normalizing the operation based on the RHS (e.g. "a" = true vs "a" IS TRUE
@@ -188,8 +196,8 @@ func checkBoolExpType(op BooleanOperation, lhs Expression, rhs interface{}, inve
 		case reflect.Bool:
 			op = IsOp
 		case reflect.Slice:
-			// if its a slice of bytes (or JSON) dont treat as an IN
-			if !isBytesValue(rhs) {
+			// if its a slice that is a single value (bytes, JSON or a driver.Valuer) dont treat as an IN
+			if !isSingleValue(rhs) {
 				op = InOp
 			}
 		case reflect.Struct:

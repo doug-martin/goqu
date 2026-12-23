@@ -94,6 +94,8 @@ func (esg *expressionSQLGenerator) Dialect() string {
 
 var valuerReflectType = reflect.TypeOf((*driver.Valuer)(nil)).Elem()
 
+var byteReflectType = reflect.TypeOf(byte(0))
+
 func (esg *expressionSQLGenerator) Generate(b sb.SQLBuilder, val interface{}) {
 	if b.Error() != nil {
 		return
@@ -242,6 +244,11 @@ func (esg *expressionSQLGenerator) reflectSQL(b sb.SQLBuilder, val interface{}) 
 	case util.IsSlice(valKind):
 		// pointers to byte slices reach here (the pointer is dereferenced above)
 		if v.CanInterface() && esg.typedSliceSQL(b, v.Interface()) {
+			return
+		}
+		if v.Type().Elem() == byteReflectType {
+			// a named byte slice (e.g. net.IP) is a single value like []byte
+			esg.literalBytes(b, v.Bytes())
 			return
 		}
 		esg.sliceValueSQL(b, v)
