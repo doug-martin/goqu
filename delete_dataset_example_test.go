@@ -223,7 +223,7 @@ func ExampleDeleteDataset_LimitAll() {
 	sql, _, _ := ds.ToSQL()
 	fmt.Println(sql)
 	// Output:
-	// DELETE FROM `test` LIMIT ALL
+	// DELETE FROM `test` LIMIT 18446744073709551615
 }
 
 func ExampleDeleteDataset_ClearLimit() {

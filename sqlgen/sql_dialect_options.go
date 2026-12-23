@@ -139,6 +139,9 @@ type (
 		SliceAsArray bool
 		// The SQL LIMIT BY clause fragment(DEFAULT=[]byte(" LIMIT "))
 		LimitFragment []byte
+		// The limit to write for a dialect that has no LIMIT ALL and needs a LIMIT before an OFFSET (e.g. mysql, sqlite3).
+		// When empty LIMIT ALL is written as is and an OFFSET without a LIMIT is allowed. (DEFAULT=nil)
+		UnlimitedLimitFragment []byte
 		// The SQL OFFSET BY clause fragment(DEFAULT=[]byte(" OFFSET "))
 		OffsetFragment []byte
 		// The SQL FOR UPDATE fragment(DEFAULT=[]byte(" FOR UPDATE "))
