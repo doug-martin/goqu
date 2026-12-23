@@ -56,6 +56,22 @@ func (sds *sqlite3DialectSuite) TestIdentifiers() {
 	)
 }
 
+func (sds *sqlite3DialectSuite) TestOffsetWithoutLimit() {
+	ds := sds.GetDs("test")
+	sds.assertSQL(
+		sqlTestCase{ds: ds.Offset(2), sql: "SELECT * FROM `test` LIMIT -1 OFFSET 2"},
+		sqlTestCase{ds: ds.LimitAll(), sql: "SELECT * FROM `test` LIMIT -1"},
+		sqlTestCase{ds: ds.LimitAll().Offset(2), sql: "SELECT * FROM `test` LIMIT -1 OFFSET 2"},
+		sqlTestCase{ds: ds.Limit(1).Offset(2), sql: "SELECT * FROM `test` LIMIT 1 OFFSET 2"},
+		sqlTestCase{
+			ds:         ds.Offset(2).Prepared(true),
+			sql:        "SELECT * FROM `test` LIMIT -1 OFFSET ?",
+			isPrepared: true,
+			args:       []interface{}{int64(2)},
+		},
+	)
+}
+
 func (sds *sqlite3DialectSuite) TestUpdateSQL_multipleTables() {
 	ds := sds.GetDs("test").Update().
 		Set(goqu.Record{"foo": "bar"}).

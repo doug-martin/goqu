@@ -56,6 +56,22 @@ func (mds *mysqlDialectSuite) TestIdentifiers() {
 	)
 }
 
+func (mds *mysqlDialectSuite) TestOffsetWithoutLimit() {
+	ds := mds.GetDs("test")
+	mds.assertSQL(
+		sqlTestCase{ds: ds.Offset(2), sql: "SELECT * FROM `test` LIMIT 18446744073709551615 OFFSET 2"},
+		sqlTestCase{ds: ds.LimitAll(), sql: "SELECT * FROM `test` LIMIT 18446744073709551615"},
+		sqlTestCase{ds: ds.LimitAll().Offset(2), sql: "SELECT * FROM `test` LIMIT 18446744073709551615 OFFSET 2"},
+		sqlTestCase{ds: ds.Limit(1).Offset(2), sql: "SELECT * FROM `test` LIMIT 1 OFFSET 2"},
+		sqlTestCase{
+			ds:         ds.Offset(2).Prepared(true),
+			sql:        "SELECT * FROM `test` LIMIT 18446744073709551615 OFFSET ?",
+			isPrepared: true,
+			args:       []interface{}{int64(2)},
+		},
+	)
+}
+
 func (mds *mysqlDialectSuite) TestLiteralString() {
 	ds := mds.GetDs("test")
 	col := goqu.C("a")

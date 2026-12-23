@@ -37,6 +37,8 @@ func DialectOptions() *goqu.SQLDialectOptions {
 	opts.True = []byte("1")
 	opts.False = []byte("0")
 	opts.TimeFormat = time.RFC3339Nano
+	// SQLite has no LIMIT ALL and no OFFSET without a LIMIT, a negative limit is no limit
+	opts.UnlimitedLimitFragment = []byte("-1")
 	opts.BooleanOperatorLookup = map[exp.BooleanOperation][]byte{
 		exp.EqOp:             []byte("="),
 		exp.NeqOp:            []byte("!="),

@@ -302,6 +302,19 @@ func (mt *mysqlTest) TestCount() {
 	mt.Equal(int64(0), count)
 }
 
+func (mt *mysqlTest) TestOffsetWithoutLimit() {
+	ds := mt.db.From("entry").Select("int").Order(goqu.C("int").Asc())
+	for _, prepared := range []bool{false, true} {
+		var ints []int
+		mt.NoError(ds.Offset(7).Prepared(prepared).ScanVals(&ints))
+		mt.Equal([]int{7, 8, 9}, ints)
+
+		ints = nil
+		mt.NoError(ds.LimitAll().Prepared(prepared).ScanVals(&ints))
+		mt.Len(ints, 10)
+	}
+}
+
 func (mt *mysqlTest) TestInsert() {
 	ds := mt.db.From("entry")
 	now := time.Now()

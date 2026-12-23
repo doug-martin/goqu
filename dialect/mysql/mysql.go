@@ -32,6 +32,8 @@ func DialectOptions() *goqu.SQLDialectOptions {
 	opts.True = []byte("1")
 	opts.False = []byte("0")
 	opts.TimeFormat = "2006-01-02 15:04:05"
+	// MySQL has no LIMIT ALL and no OFFSET without a LIMIT, its docs suggest to use the largest possible limit
+	opts.UnlimitedLimitFragment = []byte("18446744073709551615")
 	opts.BooleanOperatorLookup = map[exp.BooleanOperation][]byte{
 		exp.EqOp:             []byte("="),
 		exp.NeqOp:            []byte("!="),
