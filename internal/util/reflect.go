@@ -282,7 +282,7 @@ func GetColumnMap(i interface{}) (ColumnMap, error) {
 	structMapCacheLock.Lock()
 	defer structMapCacheLock.Unlock()
 	if _, ok := structMapCache[t]; !ok {
-		structMapCache[t] = newColumnMap(t, []int{}, []string{})
+		structMapCache[t] = newColumnMap(t, []int{}, []string{}, nil)
 	}
 	return structMapCache[t], nil
 }

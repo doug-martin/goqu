@@ -2,6 +2,7 @@ package util
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,7 +28,9 @@ type (
 	ColumnMap map[string]ColumnData
 )
 
-func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string) ColumnMap {
+// parents are the struct types that contain t. A field of one of these types is left out, following it would never end.
+func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string, parents []reflect.Type) ColumnMap {
+	parents = append(slices.Clip(parents), t)
 	cm, n := ColumnMap{}, t.NumField()
 	var subColMaps []ColumnMap
 	for i := 0; i < n; i++ {
@@ -36,8 +39,8 @@ func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string) ColumnMap
 		opaque := tag.New("goqu", f.Tag).Contains(opaqueTagName) || isOpaqueType(f.Type)
 		if f.Anonymous && !opaque && (f.Type.Kind() == reflect.Struct || f.Type.Kind() == reflect.Ptr) {
 			goquTag := tag.New("db", f.Tag)
-			if !goquTag.Contains("-") {
-				subCm := getStructColumnMap(&f, fieldIndex, goquTag.Values(), prefixes)
+			if !goquTag.Contains("-") && !slices.Contains(parents, structType(f.Type)) {
+				subCm := getStructColumnMap(&f, fieldIndex, goquTag.Values(), prefixes, parents)
 				subColMaps = append(subColMaps, subCm.inheritSkipTags(tag.New("goqu", f.Tag)))
 			}
 		} else if f.PkgPath == "" {
@@ -46,7 +49,10 @@ func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string) ColumnMap
 			columnName := getColumnName(&f, dbTag)
 			if !shouldIgnoreField(dbTag) {
 				if !opaque && !implementsScanner(f.Type) {
-					subCm := getStructColumnMap(&f, fieldIndex, []string{columnName}, prefixes)
+					if slices.Contains(parents, structType(f.Type)) {
+						continue
+					}
+					subCm := getStructColumnMap(&f, fieldIndex, []string{columnName}, prefixes, parents)
 					if len(subCm) != 0 {
 						subColMaps = append(subColMaps, subCm.inheritSkipTags(tag.New("goqu", f.Tag)))
 						continue
@@ -133,14 +139,24 @@ func newColumnData(f *reflect.StructField, columnName string, fieldIndex []int, 
 	}
 }
 
-func getStructColumnMap(f *reflect.StructField, fieldIndex []int, fieldNames, prefixes []string) ColumnMap {
+func getStructColumnMap(
+	f *reflect.StructField,
+	fieldIndex []int,
+	fieldNames, prefixes []string,
+	parents []reflect.Type,
+) ColumnMap {
 	subFieldIndexes := concatFieldIndexes(fieldIndex, f.Index)
 	subPrefixes := prefixes
 	subPrefixes = append(subPrefixes, fieldNames...)
-	if f.Type.Kind() == reflect.Ptr {
-		return newColumnMap(f.Type.Elem(), subFieldIndexes, subPrefixes)
+	return newColumnMap(structType(f.Type), subFieldIndexes, subPrefixes, parents)
+}
+
+// structType returns the type a field of type t is flattened into.
+func structType(t reflect.Type) reflect.Type {
+	if t.Kind() == reflect.Ptr {
+		return t.Elem()
 	}
-	return newColumnMap(f.Type, subFieldIndexes, subPrefixes)
+	return t
 }
 
 func getColumnName(f *reflect.StructField, dbTag tag.Options) string {
