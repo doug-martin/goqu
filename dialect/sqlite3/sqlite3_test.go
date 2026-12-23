@@ -661,6 +661,15 @@ func (st *sqlite3Suite) TestInsert_OnConflictTargets() {
 	}
 }
 
+func (st *sqlite3Suite) TestInterpolatedBytesWithNUL() {
+	want := []byte("a\x00b")
+	var got []byte
+	found, err := st.db.Select(goqu.L("?", want)).ScanVal(&got)
+	st.NoError(err)
+	st.True(found)
+	st.Equal(want, got)
+}
+
 func TestSqlite3Suite(t *testing.T) {
 	suite.Run(t, new(sqlite3Suite))
 }
