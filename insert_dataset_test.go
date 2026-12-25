@@ -625,6 +625,45 @@ func (ids *insertDatasetSuite) TestSetError() {
 	ids.Equal(err1, err)
 }
 
+func (ids *insertDatasetSuite) TestToSQL_withNilValues() {
+	type item struct {
+		Name string `db:"name"`
+	}
+	var nilItem *item
+	var nilSelect *goqu.SelectDataset
+
+	for _, tc := range []struct {
+		ds  *goqu.InsertDataset
+		err string
+	}{
+		{
+			ds:  goqu.Insert("items").Rows(nil),
+			err: "goqu: unsupported insert must be map, goqu.Record, or struct type got: <nil>",
+		},
+		{
+			ds:  goqu.Insert("items").Rows(nilItem),
+			err: "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *goqu_test.item",
+		},
+		{
+			ds:  goqu.Insert("items").Rows([]*item{{Name: "a"}, nil}),
+			err: "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *goqu_test.item",
+		},
+		{
+			ds:  goqu.Insert("items").Rows(nilSelect),
+			err: "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *goqu.SelectDataset",
+		},
+		{
+			ds:  goqu.Insert("items").Rows(goqu.Record{"name": "a"}).OnConflict(goqu.DoUpdate("name", nilItem)),
+			err: "goqu: unsupported update interface type nil *goqu_test.item",
+		},
+	} {
+		sql, args, err := tc.ds.ToSQL()
+		ids.Empty(sql)
+		ids.Empty(args)
+		ids.EqualError(err, tc.err)
+	}
+}
+
 func TestInsertDataset(t *testing.T) {
 	suite.Run(t, new(insertDatasetSuite))
 }
