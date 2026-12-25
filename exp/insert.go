@@ -29,7 +29,7 @@ func NewInsertExpression(rows ...interface{}) (insertExpression InsertExpression
 			}
 			return NewInsertExpression(vals...)
 		}
-		if ae, ok := rows[0].(AppendableExpression); ok {
+		if ae, ok := rows[0].(AppendableExpression); ok && !util.IsNil(val) {
 			return &insert{from: ae}, nil
 		}
 	}
@@ -80,10 +80,24 @@ func (i *insert) SetVals(vals [][]interface{}) InsertExpression {
 	return ci
 }
 
+func errUnsupportedInsertType(row interface{}) error {
+	if rv := reflect.ValueOf(row); rv.Kind() == reflect.Ptr && rv.IsNil() {
+		return errors.New("unsupported insert must be map, goqu.Record, or struct type got: nil %T", row)
+	}
+	return errors.New("unsupported insert must be map, goqu.Record, or struct type got: %T", row)
+}
+
+func errMismatchedRowType(expected, actual reflect.Type) error {
+	return errors.New("rows must be all the same type expected %+v got %+v", expected, actual)
+}
+
 // parses the rows gathering and sorting unique columns and values for each record
 func newInsert(rows ...interface{}) (insertExp InsertExpression, err error) {
 	var mapKeys util.ValueSlice
 	rowValue := reflect.Indirect(reflect.ValueOf(rows[0]))
+	if !rowValue.IsValid() {
+		return nil, errUnsupportedInsertType(rows[0])
+	}
 	rowType := rowValue.Type()
 	rowKind := rowValue.Kind()
 	if rowKind == reflect.Struct {
@@ -92,14 +106,13 @@ func newInsert(rows ...interface{}) (insertExp InsertExpression, err error) {
 	vals := make([][]interface{}, 0, len(rows))
 	var columns ColumnListExpression
 	for _, row := range rows {
-		if rowType != reflect.Indirect(reflect.ValueOf(row)).Type() {
-			return nil, errors.New(
-				"rows must be all the same type expected %+v got %+v",
-				rowType,
-				reflect.Indirect(reflect.ValueOf(row)).Type(),
-			)
-		}
 		newRowValue := reflect.Indirect(reflect.ValueOf(row))
+		if !newRowValue.IsValid() {
+			return nil, errUnsupportedInsertType(row)
+		}
+		if rowType != newRowValue.Type() {
+			return nil, errMismatchedRowType(rowType, newRowValue.Type())
+		}
 		switch rowKind {
 		case reflect.Map:
 			if columns == nil {
@@ -124,10 +137,7 @@ func newInsert(rows ...interface{}) (insertExp InsertExpression, err error) {
 			}
 			vals = append(vals, rowVals)
 		default:
-			return nil, errors.New(
-				"unsupported insert must be map, goqu.Record, or struct type got: %T",
-				row,
-			)
+			return nil, errUnsupportedInsertType(row)
 		}
 	}
 	return &insert{cols: columns, vals: vals}, nil
@@ -138,14 +148,13 @@ func createStructSliceInsert(rows ...interface{}) (insertExp InsertExpression, e
 	rowType := rowValue.Type()
 	recordRows := make([]interface{}, 0, len(rows))
 	for _, row := range rows {
-		if rowType != reflect.Indirect(reflect.ValueOf(row)).Type() {
-			return nil, errors.New(
-				"rows must be all the same type expected %+v got %+v",
-				rowType,
-				reflect.Indirect(reflect.ValueOf(row)).Type(),
-			)
-		}
 		newRowValue := reflect.Indirect(reflect.ValueOf(row))
+		if !newRowValue.IsValid() {
+			return nil, errUnsupportedInsertType(row)
+		}
+		if rowType != newRowValue.Type() {
+			return nil, errMismatchedRowType(rowType, newRowValue.Type())
+		}
 		record, err := getFieldsValuesFromStruct(newRowValue)
 		if err != nil {
 			return nil, err

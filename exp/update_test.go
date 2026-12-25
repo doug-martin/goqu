@@ -11,9 +11,34 @@ type updateExpressionTestSuite struct {
 	suite.Suite
 }
 
+type nilPointerUpdateExpression struct {
+	exp.UpdateExpression
+}
+
 func (uets *updateExpressionTestSuite) TestNewUpdateExpressions_withInvalidValue() {
 	_, err := exp.NewUpdateExpressions(true)
 	uets.EqualError(err, "goqu: unsupported update interface type bool")
+}
+
+func (uets *updateExpressionTestSuite) TestNewUpdateExpressions_withNilValues() {
+	type testRecord struct {
+		C string `db:"c"`
+	}
+	var nilStruct *testRecord
+	var nilRecord *exp.Record
+	var nilUpdate *nilPointerUpdateExpression
+
+	_, err := exp.NewUpdateExpressions(nil)
+	uets.EqualError(err, "goqu: unsupported update interface type <nil>")
+
+	_, err = exp.NewUpdateExpressions(nilStruct)
+	uets.EqualError(err, "goqu: unsupported update interface type nil *exp_test.testRecord")
+
+	_, err = exp.NewUpdateExpressions(nilRecord)
+	uets.EqualError(err, "goqu: unsupported update interface type nil *exp.Record")
+
+	_, err = exp.NewUpdateExpressions(nilUpdate)
+	uets.EqualError(err, "goqu: unsupported update interface type nil *exp_test.nilPointerUpdateExpression")
 }
 
 func (uets *updateExpressionTestSuite) TestNewUpdateExpressions_withRecords() {
