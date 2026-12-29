@@ -1,6 +1,7 @@
 package sqlgen_test
 
 import (
+	"database/sql/driver"
 	"fmt"
 	"strconv"
 	"sync"
@@ -120,6 +121,58 @@ func TestExpressionSQLGenerator_literalExpressionText(t *testing.T) {
 	assert.Equal(t, `1`, gen(`?`, 1))
 	assert.Equal(t, `no placeholders`, gen(`no placeholders`, 1))
 	assert.Equal(t, "a\uFFFD = 1", gen("a\xff = ?", 1), "invalid UTF-8 is replaced like before")
+}
+
+type (
+	negativeInt    int8
+	negativeValuer struct{}
+)
+
+func (negativeValuer) Value() (driver.Value, error) { return int64(-1), nil }
+
+// A negative number after a minus sign must not start a "--" comment, whichever way the number gets there. The common
+// types are covered by TestGenerate_LiteralExpressionNegativeNumberAfterMinus.
+func TestExpressionSQLGenerator_negativeNumberAfterMinus(t *testing.T) {
+	esg := sqlgen.NewExpressionSQLGenerator("test", sqlgen.DefaultDialectOptions())
+	gen := func(t *testing.T, prepared bool, literal string, arg any) (string, []any) {
+		t.Helper()
+		b := sb.NewSQLBuilder(prepared)
+		esg.Generate(b, exp.NewLiteralExpression(literal, arg))
+		sql, args, err := b.ToSQL()
+		assert.NoError(t, err)
+		return sql, args
+	}
+
+	for _, c := range []struct {
+		name         string
+		arg          any
+		preparedArgs []any
+	}{
+		{"int32", int32(-1), []any{int64(-1)}},
+		{"float32", float32(-1), []any{float64(-1)}},
+		{"named int", negativeInt(-1), []any{int64(-1)}},
+		{"driver.Valuer", negativeValuer{}, []any{int64(-1)}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sql, _ := gen(t, false, "a-?", c.arg)
+			assert.Equal(t, "a- -1", sql)
+
+			sql, args := gen(t, true, "a-?", c.arg)
+			assert.Equal(t, "a-?", sql, "prepared statements are unchanged")
+			assert.Equal(t, c.preparedArgs, args)
+		})
+	}
+
+	for _, c := range []struct{ name, literal, want string }{
+		{"invalid UTF-8 is written by a separate loop", "\xff-?", "\uFFFD- -1"},
+		{"quotes are not parsed, so a string gets the space too", "'key-?'", "'key- -1'"},
+		{"quoted identifier", `"key-?"`, `"key- -1"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sql, _ := gen(t, false, c.literal, -1)
+			assert.Equal(t, c.want, sql)
+		})
+	}
 }
 
 // Generators are shared by every dataset of a dialect, so they must not hold per call state. Run with -race.

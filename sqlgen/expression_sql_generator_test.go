@@ -517,6 +517,27 @@ func (esgs *expressionSQLGeneratorSuite) TestGenerate_LiteralExpression() {
 	)
 }
 
+// Two minus signs in a row start a comment.
+func (esgs *expressionSQLGeneratorSuite) TestGenerate_LiteralExpressionNegativeNumberAfterMinus() {
+	n := -1
+	lit := func(args ...interface{}) exp.LiteralExpression {
+		return exp.NewLiteralExpression(`"a"-?`, args...)
+	}
+
+	esgs.assertCases(
+		sqlgen.NewExpressionSQLGenerator("test", sqlgen.DefaultDialectOptions()),
+		expressionTestCase{val: lit(n), sql: `"a"- -1`},
+		expressionTestCase{val: lit(&n), sql: `"a"- -1`},
+		expressionTestCase{val: lit(int8(n)), sql: `"a"- -1`},
+		expressionTestCase{val: lit(-1.5), sql: `"a"- -1.5`},
+		expressionTestCase{val: lit(exp.NewLiteralExpression("?", n)), sql: `"a"- -1`},
+		expressionTestCase{val: lit(1), sql: `"a"-1`},
+		expressionTestCase{val: lit("-1"), sql: `"a"-'-1'`},
+		expressionTestCase{val: exp.NewLiteralExpression(`"a" - ?`, n), sql: `"a" - -1`},
+		expressionTestCase{val: lit(n), sql: `"a"-?`, isPrepared: true, args: []interface{}{int64(-1)}},
+	)
+}
+
 func (esgs *expressionSQLGeneratorSuite) TestGenerate_AliasedExpression() {
 	aliasedI := exp.NewIdentifierExpression("", "", "a").As("b")
 	aliasedWithII := exp.NewIdentifierExpression("", "", "a").
