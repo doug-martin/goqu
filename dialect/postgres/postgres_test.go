@@ -767,6 +767,34 @@ func (pt *postgresTest) TestOrderByFunction() {
 	}, entries)
 }
 
+// A negative number after a minus sign used to start a "--" comment that removed the rest of the line.
+func (pt *postgresTest) TestNegativeNumberAfterMinus() {
+	for _, prepared := range []bool{false, true} {
+		pt.Run(fmt.Sprintf("prepared=%v", prepared), func() {
+			pt.SetupTest()
+			ds := pt.db.From("entry").Prepared(prepared)
+
+			// the comment removed the WHERE clause, so every row was updated
+			res, err := ds.Update().
+				Set(goqu.Record{"int": goqu.L(`"int"-?`, -100)}).
+				Where(goqu.C("id").Eq(1)).
+				Executor().Exec()
+			pt.Require().NoError(err)
+			affected, err := res.RowsAffected()
+			pt.Require().NoError(err)
+			pt.Equal(int64(1), affected)
+
+			// the comment removed the opening quote of the string, so the text after the newline ran as SQL
+			var vals []string
+			err = ds.Select("string").
+				Where(goqu.L(`("int"-? > 0 AND "string" = ?)`, -1, "x\n> 0) UNION SELECT tablename::text FROM pg_tables --")).
+				ScanVals(&vals)
+			pt.Require().NoError(err)
+			pt.Empty(vals)
+		})
+	}
+}
+
 func TestPostgresSuite(t *testing.T) {
 	suite.Run(t, new(postgresTest))
 }
