@@ -728,10 +728,33 @@ func (esg *expressionSQLGenerator) equalsForBoolSQL(b sb.SQLBuilder, operator ex
 }
 
 // Generates SQL for a BooleanExpresion (e.g. I("a").Eq(2) -> "a" = 2)
+// isEmptyInList reports whether rhs is an empty slice or array, as in
+// In([]int{}) or In() with no values. A []byte is a single binary value,
+// not a list, so it does not count.
+func isEmptyInList(rhs interface{}) bool {
+	switch rhs.(type) {
+	case []byte, *[]byte, json.RawMessage, *json.RawMessage:
+		return false
+	}
+	v := reflect.Indirect(reflect.ValueOf(rhs))
+	return v.IsValid() && (v.Kind() == reflect.Slice || v.Kind() == reflect.Array) && v.Len() == 0
+}
+
 func (esg *expressionSQLGenerator) booleanExpressionSQL(b sb.SQLBuilder, operator exp.BooleanExpression) {
 	operatorOp := operator.Op()
 	rhs := operator.RHS()
 	if esg.equalsForBoolSQL(b, operator) {
+		return
+	}
+	if (operatorOp == exp.InOp || operatorOp == exp.NotInOp) && isEmptyInList(rhs) {
+		// "x IN ()" is not valid SQL. Membership in an empty list is
+		// false for every x, including NULL, and non-membership is true,
+		// so write a constant comparison every dialect accepts.
+		if operatorOp == exp.InOp {
+			b.Write([]byte("(1 = 0)"))
+		} else {
+			b.Write([]byte("(1 = 1)"))
+		}
 		return
 	}
 	b.WriteRunes(esg.dialectOptions.LeftParenRune)

@@ -639,6 +639,14 @@ func (esgs *expressionSQLGeneratorSuite) TestGenerate_BooleanExpression() {
 		expressionTestCase{val: ident.NotIn(ae), sql: `("a" NOT IN (SELECT "id" FROM "test2"))`},
 		expressionTestCase{val: ident.NotIn(ae), sql: `("a" NOT IN (SELECT "id" FROM "test2"))`, isPrepared: true},
 
+		expressionTestCase{val: ident.In([]int64{}), sql: `(1 = 0)`},
+		expressionTestCase{val: ident.In([]int64{}), sql: `(1 = 0)`, isPrepared: true},
+		expressionTestCase{val: ident.In(), sql: `(1 = 0)`},
+		expressionTestCase{val: ident.NotIn([]string{}), sql: `(1 = 1)`},
+		expressionTestCase{val: ident.NotIn([]string(nil)), sql: `(1 = 1)`, isPrepared: true},
+		expressionTestCase{val: ident.Eq([]int64{}), sql: `(1 = 0)`},
+		expressionTestCase{val: ident.Neq([]int64{}), sql: `(1 = 1)`},
+
 		expressionTestCase{val: ident.Like("a%"), sql: `("a" LIKE 'a%')`},
 		expressionTestCase{val: ident.Like("a%"), sql: `("a" LIKE ?)`, isPrepared: true, args: []interface{}{"a%"}},
 
