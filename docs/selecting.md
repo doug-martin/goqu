@@ -208,7 +208,7 @@ Output:
 ```
 SELECT DISTINCT ON (COALESCE("a", 'empty')) * FROM "test"
 ```
-With `goqu.Coalesce`
+With `goqu.COALESCE`
 ```go
 sql, _, _ := goqu.From("test").Distinct(goqu.COALESCE(goqu.C("a"), "empty")).ToSQL()
 fmt.Println(sql)
@@ -985,14 +985,14 @@ To use windowing in `SELECT` statements you can use the `Over` method on an `SQL
 ```go
 sql, _, _ := goqu.From("test").Select(
 	goqu.ROW_NUMBER().Over(goqu.W().PartitionBy("a").OrderBy(goqu.I("b").Asc())),
-)
+).ToSQL()
 fmt.Println(sql)
 ```
 
 Output:
 
 ```
-SELECT ROW_NUMBER() OVER (PARTITION BY "a" ORDER BY "b") FROM "test"
+SELECT ROW_NUMBER() OVER (PARTITION BY "a" ORDER BY "b" ASC) FROM "test"
 ```
 
 `goqu` also supports the `WINDOW` clause.
@@ -1000,14 +1000,15 @@ SELECT ROW_NUMBER() OVER (PARTITION BY "a" ORDER BY "b") FROM "test"
 ```go
 sql, _, _ := goqu.From("test").
 	Select(goqu.ROW_NUMBER().OverName(goqu.I("w"))).
-	Window(goqu.W("w").PartitionBy("a").OrderBy(goqu.I("b").Asc()))
+	Window(goqu.W("w").PartitionBy("a").OrderBy(goqu.I("b").Asc())).
+	ToSQL()
 fmt.Println(sql)
 ```
 
 Output:
 
 ```
-SELECT ROW_NUMBER() OVER "w" FROM "test" WINDOW "w" AS (PARTITION BY "a" ORDER BY "b")
+SELECT ROW_NUMBER() OVER "w" FROM "test" WINDOW "w" AS (PARTITION BY "a" ORDER BY "b" ASC)
 ```
 
 <a name="seterror"></a>
