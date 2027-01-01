@@ -3,6 +3,7 @@ package goqu_test
 import (
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
 	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
@@ -122,4 +123,29 @@ func TestCompoundGrouping(t *testing.T) {
 			require.Equal(t, want, sql, name)
 		}
 	}
+}
+
+// The struct columns are passed down to the wrapped dataset, unless it chose its own or is no longer the only source.
+func TestCompoundScanColumns(t *testing.T) {
+	t.Parallel()
+
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	from := goqu.New("postgres", db).From
+	wrapped := from("a").Offset(1).UnionAll(from("b"))
+	for want, ds := range map[string]*goqu.SelectDataset{
+		`SELECT "id" FROM \(SELECT "id" FROM "a" OFFSET 1\) AS "t1" UNION ALL`:              wrapped,
+		`SELECT \* FROM \(SELECT "x" FROM "a" OFFSET 1\) AS "t1" UNION ALL`:                 from("a").Select("x").Offset(1).UnionAll(from("b")),
+		`SELECT "id" FROM "c" UNION ALL \(SELECT \* FROM "b"\)`:                             wrapped.From("c"),
+		`SELECT "id" FROM \(SELECT \* FROM "a" OFFSET 1\) AS "t1" CROSS JOIN "c" UNION ALL`: wrapped.CrossJoin(goqu.T("c")),
+	} {
+		mock.ExpectQuery(want).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+		var rows []struct {
+			ID int `db:"id"`
+		}
+		require.NoError(t, ds.ScanStructs(&rows))
+	}
+	require.NoError(t, mock.ExpectationsWereMet())
 }
