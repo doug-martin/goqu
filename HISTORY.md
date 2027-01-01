@@ -1,3 +1,7 @@
+# v9.28.0
+
+* [FIX] Named byte slices (such as `net.IP`) and slices that implement `driver.Valuer` (such as `pq.StringArray`) are written as a single value instead of a list of their elements. **Compatibility:** `Eq`, `Neq`, `In` and `NotIn` change for these types, as do `goqu.L` and function arguments for named byte slices, and a named `[]uint8` that holds a list of numbers is now one binary value (`In(Levels{1, 2})` no longer renders `IN (1, 2)`). goqu returns no error for this, so convert such a value to another slice type (e.g. `[]int`) to keep the list. A `driver.Valuer` whose `Value()` returns a list is still written as a list
+
 # v9.27.2
 
 * [SECURITY] A negative number interpolated directly after a minus sign (e.g. `goqu.L("stock-?", -1)`) was written as `stock--1`, which starts a comment on PostgreSQL, SQLite and SQL Server. The rest of the line was lost, which could remove a `WHERE` clause, and a string value containing a newline later on the same line could run as SQL (SQL injection when interpolating untrusted values). A space is now written between the two minus signs (`stock- -1`), for every dialect and also when the `?` is inside a quoted string. MySQL was not vulnerable. Arguments of prepared statements were not affected, but values in `TargetWhere` and `TargetCols` are always interpolated and were. Reported and fixed by Zackary Loevseth - [@ZackaryLoevseth](https://github.com/ZackaryLoevseth) [#541](https://github.com/doug-martin/goqu/issues/541)

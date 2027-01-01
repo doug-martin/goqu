@@ -172,11 +172,14 @@ var byteType = reflect.TypeOf(byte(0))
 // (binary or JSON) and slices with a driver.Valuer (e.g. pq.StringArray).
 func isSingleValue(v any) bool {
 	if valuer, ok := v.(driver.Valuer); ok {
-		dVal, err := valuer.Value()
-		// a slice returned by the Valuer is written as a list
-		return err != nil || !isList(dVal)
+		return isSingleValuerResult(valuer.Value())
 	}
 	return !isList(v)
+}
+
+// a slice returned by a driver.Valuer is written as a list. An error is reported when the SQL is generated.
+func isSingleValuerResult(v driver.Value, err error) bool {
+	return err != nil || !isList(v)
 }
 
 func isList(v any) bool {
@@ -186,7 +189,8 @@ func isList(v any) bool {
 
 // checks a boolean operation normalizing the operation based on the RHS (e.g. "a" = true vs "a" IS TRUE
 func checkBoolExpType(op BooleanOperation, lhs Expression, rhs interface{}, invert bool) BooleanExpression {
-	if isNullValue(rhs) {
+	isNull, isSingle := classifyValue(rhs)
+	if isNull {
 		// Normalize typed nulls (nil pointers, null driver.Valuers such as sql.NullInt32{}) to an untyped nil so
 		// "a" = NULL (which never matches) becomes "a" IS NULL.
 		rhs = nil
@@ -197,7 +201,7 @@ func checkBoolExpType(op BooleanOperation, lhs Expression, rhs interface{}, inve
 			op = IsOp
 		case reflect.Slice:
 			// if its a slice that is a single value (bytes, JSON or a driver.Valuer) dont treat as an IN
-			if !isSingleValue(rhs) {
+			if !isSingle {
 				op = InOp
 			}
 		case reflect.Struct:
@@ -218,25 +222,26 @@ func checkBoolExpType(op BooleanOperation, lhs Expression, rhs interface{}, inve
 	return NewBooleanExpression(op, lhs, rhs)
 }
 
-// returns true if the value is a SQL NULL: an untyped nil, a nil pointer, or a driver.Valuer that returns nil
-// (e.g. a sql.NullString that is not valid).
-func isNullValue(val interface{}) bool {
+// classifyValue returns whether the value is a SQL NULL (an untyped nil, a nil pointer, or a driver.Valuer that returns
+// nil, e.g. a sql.NullString that is not valid) and whether it is a single value (see isSingleValue). A driver.Valuer is
+// only called once for both.
+func classifyValue(val interface{}) (isNull, isSingle bool) {
 	if val == nil {
-		return true
+		return true, true
 	}
 	if rv := reflect.ValueOf(val); rv.Kind() == reflect.Ptr && rv.IsNil() {
-		return true
+		return true, true
 	}
 	// an unset json.RawMessage is written as NULL
 	switch t := val.(type) {
 	case json.RawMessage:
-		return t == nil
+		return t == nil, true
 	case *json.RawMessage:
-		return *t == nil
+		return *t == nil, true
 	}
 	if valuer, ok := val.(driver.Valuer); ok {
 		v, err := valuer.Value()
-		return err == nil && v == nil
+		return err == nil && v == nil, isSingleValuerResult(v, err)
 	}
-	return false
+	return false, !isList(val)
 }
