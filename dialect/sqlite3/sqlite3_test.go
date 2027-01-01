@@ -165,6 +165,41 @@ func (st *sqlite3Suite) TestCompoundGrouping() {
 	got = nil
 	st.NoError(ints(1).With("q", ints(2, 3)).Union(ints(2)).Intersect(goqu.From("q")).ScanVals(&got))
 	st.Equal([]int{2}, got)
+
+	// the explicit column order differs from the order of the struct fields
+	type row struct {
+		Int int    `db:"int"`
+		ID  uint32 `db:"id"`
+	}
+	cols := func(vals ...interface{}) *goqu.SelectDataset {
+		return ints(vals...).Select("int", "id")
+	}
+	var rows []row
+	st.NoError(cols(1).Union(cols(2)).Intersect(cols(2)).ScanStructs(&rows))
+	st.Equal([]row{{Int: 2, ID: 3}}, rows)
+
+	var one row
+	found, err := cols(1).Union(cols(2)).Intersect(cols(2)).ScanStruct(&one)
+	st.NoError(err)
+	st.True(found)
+	st.Equal(row{Int: 2, ID: 3}, one)
+
+	// a subset of the struct fields
+	rows = nil
+	st.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanStructs(&rows))
+	st.Equal([]row{{Int: 2}}, rows)
+}
+
+func (st *sqlite3Suite) TestRecursiveCompound() {
+	// sqlite only allows the recursive table in the top level selects of a recursive CTE
+	step := func(limit int) *goqu.SelectDataset {
+		return st.db.From("n").Select(goqu.L("x + 1")).Where(goqu.C("x").Lt(limit))
+	}
+	var got []int
+	st.NoError(st.db.From("n").
+		WithRecursive("n(x)", st.db.Select(goqu.L("1")).UnionAll(step(3).UnionAll(step(2)))).
+		ScanVals(&got))
+	st.ElementsMatch([]int{1, 2, 2, 3, 3}, got)
 }
 
 func (st *sqlite3Suite) TestQuery() {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1165,7 +1166,7 @@ func (esg *expressionSQLGenerator) compoundExpressionSQL(b sb.SQLBuilder, compou
 		b.WriteRunes(esg.dialectOptions.LeftParenRune)
 		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
 		b.WriteRunes(esg.dialectOptions.RightParenRune)
-	case needsCompoundGrouping(compound.RHS()):
+	case needsCompoundGrouping(compound.Type(), compound.RHS()):
 		// without parens the clauses of the nested query would become part of the outer one
 		b.Write(esg.dialectOptions.SelectClause).
 			WriteRunes(esg.dialectOptions.SpaceRune, esg.dialectOptions.StarRune).
@@ -1180,14 +1181,17 @@ func (esg *expressionSQLGenerator) compoundExpressionSQL(b sb.SQLBuilder, compou
 }
 
 // needsCompoundGrouping returns true if the right hand side of a compound cannot be written after it without parens,
-// because it is a compound itself or has a WITH clause.
-func needsCompoundGrouping(rhs exp.AppendableExpression) bool {
+// because it has a WITH clause or is itself combined with a different operator. A chain of the same operator means the
+// same with or without parens, and has to stay flat for sqlite to accept it in a recursive CTE.
+func needsCompoundGrouping(ct exp.CompoundType, rhs exp.AppendableExpression) bool {
 	ds, ok := rhs.(interface{ GetClauses() exp.SelectClauses })
 	if !ok {
 		return false
 	}
 	c := ds.GetClauses()
-	return len(c.Compounds()) > 0 || len(c.CommonTables()) > 0
+	return len(c.CommonTables()) > 0 || slices.ContainsFunc(c.Compounds(), func(ce exp.CompoundExpression) bool {
+		return ce.Type() != ct
+	})
 }
 
 // Generates SQL for a CaseExpression

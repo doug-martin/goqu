@@ -529,6 +529,9 @@ func (sd *SelectDataset) UnionAll(other *SelectDataset) *SelectDataset {
 
 // Creates an INTERSECT statement with another dataset.
 // If this or the other dataset has a limit or offset it will use that dataset as a subselect in the FROM clause.
+// If this dataset already has a UNION it is selected from first, so that the INTERSECT applies to the result of the
+// UNION. Clauses added afterwards apply to that outer query, and MySQL and SQL Server require its column names to be
+// unique (SQL Server also requires every column to be named).
 // See examples.
 func (sd *SelectDataset) Intersect(other *SelectDataset) *SelectDataset {
 	return sd.withCompound(exp.IntersectCompoundType, other.CompoundFromSelf())
@@ -536,6 +539,9 @@ func (sd *SelectDataset) Intersect(other *SelectDataset) *SelectDataset {
 
 // Creates an INTERSECT ALL statement with another dataset.
 // If this or the other dataset has a limit or offset it will use that dataset as a subselect in the FROM clause.
+// If this dataset already has a UNION it is selected from first, so that the INTERSECT ALL applies to the result of the
+// UNION. Clauses added afterwards apply to that outer query, and MySQL and SQL Server require its column names to be
+// unique (SQL Server also requires every column to be named).
 // See examples.
 func (sd *SelectDataset) IntersectAll(other *SelectDataset) *SelectDataset {
 	return sd.withCompound(exp.IntersectAllCompoundType, other.CompoundFromSelf())
@@ -546,12 +552,7 @@ func (sd *SelectDataset) withCompound(ct exp.CompoundType, other exp.AppendableE
 	ret := sd.CompoundFromSelf()
 	if isIntersect(ct) && ret.hasUnion() {
 		// INTERSECT binds tighter than UNION in most databases: a UNION b INTERSECT c is a UNION (b INTERSECT c)
-		// The CTEs stay on the outer query, so other can use them too.
-		ctes := ret.clauses.CommonTables()
-		ret = ret.copy(ret.clauses.ClearCommonTables()).FromSelf()
-		for _, cte := range ctes {
-			ret.clauses = ret.clauses.CommonTablesAppend(cte)
-		}
+		ret = ret.groupCompounds()
 	}
 	ret.clauses = ret.clauses.CompoundsAppend(ce)
 	return ret
@@ -559,6 +560,24 @@ func (sd *SelectDataset) withCompound(ct exp.CompoundType, other exp.AppendableE
 
 func isIntersect(ct exp.CompoundType) bool {
 	return ct == exp.IntersectCompoundType || ct == exp.IntersectAllCompoundType
+}
+
+// Selects from the dataset, so that a compound added afterwards applies to all of it. The CTEs and the alias stay on the
+// outer query.
+func (sd *SelectDataset) groupCompounds() *SelectDataset {
+	ret := sd.copy(sd.clauses.ClearCommonTables().SetAlias(nil)).FromSelf()
+	for _, cte := range sd.clauses.CommonTables() {
+		ret.clauses = ret.clauses.CommonTablesAppend(cte)
+	}
+	if alias := sd.clauses.Alias(); alias != nil {
+		ret.clauses = ret.clauses.SetAlias(alias)
+	}
+	if !sd.clauses.IsDefaultSelect() {
+		// With a default select ScanStructs would select the struct columns from the outer query only, which no longer
+		// matches the columns of the datasets it is combined with.
+		ret.clauses = ret.clauses.SetSelect(exp.NewColumnListExpression(T("t1").All()))
+	}
+	return ret
 }
 
 // Returns true if the dataset is already combined with another one by a UNION or UNION ALL

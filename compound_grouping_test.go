@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/doug-martin/goqu/v9"
+	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
+	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -61,6 +63,38 @@ func TestCompoundGrouping(t *testing.T) {
 			want: map[string]string{
 				pg:     `SELECT * FROM "a" UNION ALL (SELECT * FROM "b" UNION (SELECT * FROM "c"))`,
 				sqlite: "SELECT * FROM `a` UNION ALL SELECT * FROM (SELECT * FROM `b` UNION SELECT * FROM `c`) AS `t1`",
+			},
+		},
+		"an explicit select is kept on the wrapped union": {
+			build: func(d string) *goqu.SelectDataset {
+				ab := func(t string) *goqu.SelectDataset { return from(d, t).Select("y", "x") }
+				return ab("a").Union(ab("b")).Intersect(ab("c"))
+			},
+			want: map[string]string{
+				pg: `SELECT "t1".* FROM (SELECT "y", "x" FROM "a" UNION (SELECT "y", "x" FROM "b")) AS "t1"` +
+					` INTERSECT (SELECT "y", "x" FROM "c")`,
+				sqlite: "SELECT `t1`.* FROM (SELECT `y`, `x` FROM `a` UNION SELECT `y`, `x` FROM `b`) AS `t1`" +
+					" INTERSECT SELECT `y`, `x` FROM `c`",
+			},
+		},
+		"an alias stays on the outer query": {
+			build: func(d string) *goqu.SelectDataset {
+				return goqu.Dialect(d).From(from(d, "a").Union(from(d, "b")).As("u").Intersect(from(d, "c")))
+			},
+			want: map[string]string{
+				pg: `SELECT * FROM (SELECT * FROM (SELECT * FROM "a" UNION (SELECT * FROM "b")) AS "t1"` +
+					` INTERSECT (SELECT * FROM "c")) AS "u"`,
+				sqlite: "SELECT * FROM (SELECT * FROM (SELECT * FROM `a` UNION SELECT * FROM `b`) AS `t1`" +
+					" INTERSECT SELECT * FROM `c`) AS `u`",
+			},
+		},
+		"a union all (b union all c) needs no grouping": {
+			build: func(d string) *goqu.SelectDataset {
+				return from(d, "a").UnionAll(from(d, "b").UnionAll(from(d, "c")))
+			},
+			want: map[string]string{
+				pg:     `SELECT * FROM "a" UNION ALL (SELECT * FROM "b" UNION ALL (SELECT * FROM "c"))`,
+				sqlite: "SELECT * FROM `a` UNION ALL SELECT * FROM `b` UNION ALL SELECT * FROM `c`",
 			},
 		},
 		"a union (with q ... select)": {
