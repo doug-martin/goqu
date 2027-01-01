@@ -522,6 +522,44 @@ func (uds *updateDatasetSuite) TestSetError() {
 	uds.Equal(err1, err)
 }
 
+func (uds *updateDatasetSuite) TestToSQL_withNilValues() {
+	type item struct {
+		Name string `db:"name"`
+	}
+	var nilItem *item
+	var nilRecord *goqu.Record
+
+	for _, tc := range []struct {
+		ds  *goqu.UpdateDataset
+		err string
+	}{
+		{
+			ds:  goqu.Update("items").Set(nilItem),
+			err: "goqu: unsupported update interface type nil *goqu_test.item",
+		},
+		{
+			ds:  goqu.Update("items").Set(nilRecord),
+			err: "goqu: unsupported update interface type nil *exp.Record",
+		},
+		{
+			ds:  goqu.Update("items").Set([]exp.UpdateExpression{nil}),
+			err: "goqu: unsupported update interface type <nil>",
+		},
+		{
+			ds: goqu.Update("items").Set([]exp.UpdateExpression{
+				goqu.C("name").Set("a"),
+				nil,
+			}),
+			err: "goqu: unsupported update interface type <nil>",
+		},
+	} {
+		sql, args, err := tc.ds.ToSQL()
+		uds.Empty(sql)
+		uds.Empty(args)
+		uds.EqualError(err, tc.err)
+	}
+}
+
 func TestUpdateDataset(t *testing.T) {
 	suite.Run(t, new(updateDatasetSuite))
 }
