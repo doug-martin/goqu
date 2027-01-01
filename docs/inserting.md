@@ -25,7 +25,7 @@ ds := goqu.Insert("user").Rows(
     goqu.Record{"first_name": "Greg", "last_name": "Farley"},
 )
 insertSQL, _, _ := ds.ToSQL()
-fmt.Println(insertSQL, args)
+fmt.Println(insertSQL)
 ```
 Output:
 ```
@@ -41,11 +41,11 @@ If you already have a `SelectDataset` you can invoke `Insert()` to get a `Insert
 ```go
 ds := goqu.From("user")
 
-ds := ds.Insert().Rows(
+insertDs := ds.Insert().Rows(
     goqu.Record{"first_name": "Greg", "last_name": "Farley"},
 )
-insertSQL, _, _ := ds.ToSQL()
-fmt.Println(insertSQL, args)
+insertSQL, _, _ := insertDs.ToSQL()
+fmt.Println(insertSQL)
 ```
 Output:
 ```
@@ -61,11 +61,11 @@ Use this when you want to create SQL for a specific `dialect`
 
 dialect := goqu.Dialect("mysql")
 
-ds := dialect.Insert().Rows(
+ds := dialect.Insert("user").Rows(
     goqu.Record{"first_name": "Greg", "last_name": "Farley"},
 )
 insertSQL, _, _ := ds.ToSQL()
-fmt.Println(insertSQL, args)
+fmt.Println(insertSQL)
 ```
 Output:
 ```
@@ -82,11 +82,11 @@ Use this when you want to execute the SQL or create SQL for the drivers dialect.
 mysqlDB := //initialize your db
 db := goqu.New("mysql", mysqlDB)
 
-ds := db.Insert().Rows(
+ds := db.Insert("user").Rows(
     goqu.Record{"first_name": "Greg", "last_name": "Farley"},
 )
 insertSQL, _, _ := ds.ToSQL()
-fmt.Println(insertSQL, args)
+fmt.Println(insertSQL)
 ```
 Output:
 ```
