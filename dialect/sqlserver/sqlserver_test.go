@@ -330,6 +330,15 @@ func (sst *sqlserverTest) TestCompoundWithLimit() {
 	sst.Equal([]int{9, 8}, ints)
 }
 
+func (sst *sqlserverTest) TestCompoundScanValUnnamedColumns() {
+	count := sst.db.From("entry").Select(goqu.COUNT("*"))
+	var n int64
+	found, err := count.Union(count).ScanVal(&n)
+	sst.NoError(err)
+	sst.True(found)
+	sst.Equal(int64(10), n)
+}
+
 func (sst *sqlserverTest) TestLimitOffsetParameterized() {
 	ds := sst.db.From("entry").Prepared(true).Where(goqu.C("id").Gte(1)).Limit(1)
 	var e entry
