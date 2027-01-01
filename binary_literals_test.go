@@ -66,9 +66,9 @@ func TestInterpolatedBinaryDataWithNUL(t *testing.T) {
 	for dialect, want := range map[string]string{
 		"postgres":  "SELECT decode('610062', 'hex')",
 		"sqlserver": "SELECT 0x610062",
-		// mysql and sqlite3 accept NUL in text literals and keep writing them inline
-		"mysql":   "SELECT 'a\\x00b'",
-		"sqlite3": "SELECT 'a\x00b'",
+		"sqlite3":   "SELECT X'610062'",
+		// mysql has an escape for NUL
+		"mysql": "SELECT 'a\\0b'",
 	} {
 		sql, _, err := goqu.Dialect(dialect).Select(goqu.L("?", []byte(nul))).ToSQL()
 		require.NoError(t, err)
