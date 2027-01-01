@@ -1181,8 +1181,9 @@ func (esg *expressionSQLGenerator) compoundExpressionSQL(b sb.SQLBuilder, compou
 }
 
 // needsCompoundGrouping returns true if the right hand side of a compound cannot be written after it without parens,
-// because it has a WITH clause or is itself combined with a different operator. A chain of the same operator means the
-// same with or without parens, and has to stay flat for sqlite to accept it in a recursive CTE.
+// because it has a WITH clause or is itself a compound. The exception is UNION ALL of UNION ALL: it compares no rows, so
+// it means the same with or without parens, and has to stay flat for sqlite to accept it in a recursive CTE. The other
+// operators remove duplicates, where the result can depend on the grouping if the collations differ.
 func needsCompoundGrouping(ct exp.CompoundType, rhs exp.AppendableExpression) bool {
 	ds, ok := rhs.(interface{ GetClauses() exp.SelectClauses })
 	if !ok {
@@ -1190,7 +1191,7 @@ func needsCompoundGrouping(ct exp.CompoundType, rhs exp.AppendableExpression) bo
 	}
 	c := ds.GetClauses()
 	return len(c.CommonTables()) > 0 || slices.ContainsFunc(c.Compounds(), func(ce exp.CompoundExpression) bool {
-		return ce.Type() != ct
+		return ct != exp.UnionAllCompoundType || ce.Type() != ct
 	})
 }
 

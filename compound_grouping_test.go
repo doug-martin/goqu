@@ -97,6 +97,15 @@ func TestCompoundGrouping(t *testing.T) {
 				sqlite: "SELECT * FROM `a` UNION ALL SELECT * FROM `b` UNION ALL SELECT * FROM `c`",
 			},
 		},
+		"a union (b union c) keeps its grouping": {
+			build: func(d string) *goqu.SelectDataset {
+				return from(d, "a").Union(from(d, "b").Union(from(d, "c")))
+			},
+			want: map[string]string{
+				pg:     `SELECT * FROM "a" UNION (SELECT * FROM "b" UNION (SELECT * FROM "c"))`,
+				sqlite: "SELECT * FROM `a` UNION SELECT * FROM (SELECT * FROM `b` UNION SELECT * FROM `c`) AS `t1`",
+			},
+		},
 		"a union (with q ... select)": {
 			build: func(d string) *goqu.SelectDataset {
 				return from(d, "a").Union(from(d, "q").With("q", from(d, "b")))

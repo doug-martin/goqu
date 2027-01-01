@@ -327,6 +327,22 @@ func (pt *postgresTest) TestCompoundGrouping() {
 	rows = nil
 	pt.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanStructs(&rows))
 	pt.Equal([]row{{Int: 2}}, rows)
+
+	// the first dataset has no explicit select, so the struct columns have to be selected from it
+	type idRow struct {
+		ID uint32 `db:"id"`
+	}
+	all := pt.db.From("entry")
+	id := func(n int) *goqu.SelectDataset { return all.Select("id").Where(goqu.C("int").Eq(n)) }
+	var ids []idRow
+	pt.NoError(all.Union(id(1)).Intersect(id(2)).ScanStructs(&ids))
+	pt.Equal([]idRow{{ID: 3}}, ids)
+
+	var first idRow
+	found, err = all.Union(id(1)).Intersect(id(2)).Union(id(2)).Intersect(id(2)).ScanStruct(&first)
+	pt.NoError(err)
+	pt.True(found)
+	pt.Equal(idRow{ID: 3}, first)
 }
 
 func (pt *postgresTest) TestInsert() {

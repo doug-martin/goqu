@@ -188,6 +188,31 @@ func (st *sqlite3Suite) TestCompoundGrouping() {
 	rows = nil
 	st.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanStructs(&rows))
 	st.Equal([]row{{Int: 2}}, rows)
+
+	// the first dataset has no explicit select, so the struct columns have to be selected from it
+	type idRow struct {
+		ID uint32 `db:"id"`
+	}
+	all := st.db.From("entry")
+	id := func(n int) *goqu.SelectDataset { return all.Select("id").Where(goqu.C("int").Eq(n)) }
+	var ids []idRow
+	st.NoError(all.Union(id(1)).Intersect(id(2)).ScanStructs(&ids))
+	st.Equal([]idRow{{ID: 3}}, ids)
+
+	var first idRow
+	found, err = all.Union(id(1)).Intersect(id(2)).Union(id(2)).Intersect(id(2)).ScanStruct(&first)
+	st.NoError(err)
+	st.True(found)
+	st.Equal(idRow{ID: 3}, first)
+}
+
+func (st *sqlite3Suite) TestCompoundCollation() {
+	// which rows a distinct compound removes depends on the collation, so it has to keep its grouping
+	lower := st.db.Select(goqu.L("'a' COLLATE BINARY"))
+	upper := st.db.Select(goqu.L("'A' COLLATE NOCASE"))
+	var got []string
+	st.NoError(lower.Union(upper.Union(lower)).ScanVals(&got))
+	st.Equal([]string{"a"}, got)
 }
 
 func (st *sqlite3Suite) TestRecursiveCompound() {
