@@ -568,6 +568,17 @@ func (mt *mysqlTest) TestTableHints() {
 	mt.Require().NoError(err)
 }
 
+func (mt *mysqlTest) TestInterpolatedControlCharacters() {
+	want := "a\x00b\x1ac"
+	for _, val := range []interface{}{want, []byte(want)} {
+		var got []byte
+		found, err := mt.db.Select(goqu.L("?", val)).ScanVal(&got)
+		mt.NoError(err)
+		mt.True(found)
+		mt.Equal([]byte(want), got)
+	}
+}
+
 func TestMysqlSuite(t *testing.T) {
 	suite.Run(t, new(mysqlTest))
 }

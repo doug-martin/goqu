@@ -21,10 +21,15 @@ func set(col IdentifierExpression, val interface{}) UpdateExpression {
 
 func NewUpdateExpressions(update interface{}) (updates []UpdateExpression, err error) {
 	if us, ok := update.([]UpdateExpression); ok {
+		for _, u := range us {
+			if util.IsNil(reflect.ValueOf(u)) {
+				return nil, errUnsupportedUpdateType(u, reflect.Indirect(reflect.ValueOf(u)))
+			}
+		}
 		updates = append(updates, us...)
 		return updates, nil
 	}
-	if u, ok := update.(UpdateExpression); ok {
+	if u, ok := update.(UpdateExpression); ok && !util.IsNil(reflect.ValueOf(u)) {
 		updates = append(updates, u)
 		return updates, nil
 	}
@@ -39,9 +44,19 @@ func NewUpdateExpressions(update interface{}) (updates []UpdateExpression, err e
 	case reflect.Struct:
 		return getUpdateExpressionsStruct(updateValue)
 	default:
-		return nil, errors.New("unsupported update interface type %+v", updateValue.Type())
+		return nil, errUnsupportedUpdateType(update, updateValue)
 	}
 	return updates, nil
+}
+
+func errUnsupportedUpdateType(update interface{}, updateValue reflect.Value) error {
+	if updateValue.IsValid() {
+		return errors.New("unsupported update interface type %+v", updateValue.Type())
+	}
+	if rv := reflect.ValueOf(update); rv.Kind() == reflect.Ptr && rv.IsNil() {
+		return errors.New("unsupported update interface type nil %T", update)
+	}
+	return errors.New("unsupported update interface type %T", update)
 }
 
 func getUpdateExpressionsStruct(value reflect.Value) (updates []UpdateExpression, err error) {

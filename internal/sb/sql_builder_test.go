@@ -151,6 +151,26 @@ func TestSQLBuilder_WriteIntAndFloat(t *testing.T) {
 	}
 }
 
+// Two minus signs in a row start a comment.
+func TestSQLBuilder_WriteNegativeNumberAfterMinus(t *testing.T) {
+	b := newSQLBuilder(false)
+	b.WriteStrings("a-").WriteInt(-1).
+		WriteStrings(",a-").WriteInt(math.MinInt64).
+		WriteStrings(",a-").WriteFloat(-1.5).
+		WriteStrings(",a-").WriteFloat(math.Copysign(0, -1)).
+		WriteStrings(",a-").WriteInt(1).
+		WriteStrings(",a-").WriteFloat(1.5).
+		WriteStrings(",a - ").WriteInt(-1)
+	sql, _, err := b.ToSQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := "a- -1,a- -9223372036854775808,a- -1.5,a- -0,a-1,a-1.5,a - -1"
+	if sql != expected {
+		t.Fatalf("got %q, want %q", sql, expected)
+	}
+}
+
 func TestSQLBuilder_Grow(t *testing.T) {
 	b := newSQLBuilder(true)
 	b.WriteArg("a")

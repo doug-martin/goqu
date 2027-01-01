@@ -64,6 +64,8 @@ func DialectOptions() *goqu.SQLDialectOptions {
 		exp.BitwiseLeftShiftOp:  []byte("<<"),
 		exp.BitwiseRightShiftOp: []byte(">>"),
 	}
+	// SQLite stops reading a statement at a NUL, so bytes containing one cannot be written as text
+	opts.BinaryLiteralBytes = []byte{0}
 	opts.EscapedRunes = map[rune][]byte{
 		'\'': []byte("''"),
 	}

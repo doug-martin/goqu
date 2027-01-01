@@ -1,3 +1,7 @@
+# v9.27.2
+
+* [SECURITY] A negative number interpolated directly after a minus sign (e.g. `goqu.L("stock-?", -1)`) was written as `stock--1`, which starts a comment on PostgreSQL, SQLite and SQL Server. The rest of the line was lost, which could remove a `WHERE` clause, and a string value containing a newline later on the same line could run as SQL (SQL injection when interpolating untrusted values). A space is now written between the two minus signs (`stock- -1`), for every dialect and also when the `?` is inside a quoted string. MySQL was not vulnerable. Arguments of prepared statements were not affected, but values in `TargetWhere` and `TargetCols` are always interpolated and were. Reported and fixed by Zackary Loevseth - [@ZackaryLoevseth](https://github.com/ZackaryLoevseth) [#541](https://github.com/doug-martin/goqu/issues/541)
+
 # v9.27.1
 
 * [DOCS] Fix `defaultifempty` scope in the struct tags reference (`INSERT/UPDATE`) and document read-modify-write update patterns, PostgreSQL `interval` options for `time.Duration`, `WithRecursive` with dialect-specific CTE clauses (`CYCLE`/`SEARCH`) via `goqu.L`, and scanning multiple nested structs from aliased joins or flat prefixed columns [#281](https://github.com/doug-martin/goqu/issues/281), [#289](https://github.com/doug-martin/goqu/issues/289), [#298](https://github.com/doug-martin/goqu/issues/298), [#403](https://github.com/doug-martin/goqu/issues/403)

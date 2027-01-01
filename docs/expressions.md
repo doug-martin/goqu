@@ -178,6 +178,8 @@ You can also use placeholders in your literal with a `?` character. `goqu` will 
 
 **NOTE** If your query is not prepared the placeholders will be properly interpolated.
 
+**NOTE** A negative number interpolated directly after a minus sign is written with a space, so `goqu.L("stock-?", -1)` becomes `stock- -1` rather than `stock--1`, which would start a comment. Quotes are not parsed, so the space is also added inside a quoted string (`'key-?'`); pass the whole string as an argument instead. Text you write yourself is not changed: a nested literal that starts with a minus sign, such as `goqu.L("stock-?", goqu.L("-?", 5))`, still needs a space (`stock - ?`), in prepared statements too.
+
 ```go
 goqu.L("col IN (?, ?, ?)", "a", "b", "c") 
 ```

@@ -1,5 +1,7 @@
 package exp
 
+import "slices"
+
 type (
 	InsertClauses interface {
 		CommonTables() []CommonTableExpression
@@ -89,7 +91,7 @@ func (ic *insertClauses) CommonTables() []CommonTableExpression {
 
 func (ic *insertClauses) CommonTablesAppend(cte CommonTableExpression) InsertClauses {
 	ret := ic.clone()
-	ret.commonTables = append(ret.commonTables, cte)
+	ret.commonTables = append(slices.Clip(ret.commonTables), cte)
 	return ret
 }
 

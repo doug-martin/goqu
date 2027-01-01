@@ -108,6 +108,12 @@ func createOredExpressionFromMap(lhs IdentifierExpression, op Op) ([]Expression,
 	return ors, nil
 }
 
+// errRangeValRequired is returned for a between or notBetween Op whose value is not a RangeVal. Skipping the
+// condition instead would silently drop it from the WHERE clause.
+func errRangeValRequired(opKey string, val interface{}) error {
+	return errors.New("%s requires a RangeVal (e.g. goqu.Range(start, end)), got %T", opKey, val)
+}
+
 //nolint:gocyclo // not complex just long
 func createExpressionFromOp(lhs IdentifierExpression, opKey string, op Op) (exp Expression, err error) {
 	switch strings.ToLower(opKey) {
@@ -149,14 +155,16 @@ func createExpressionFromOp(lhs IdentifierExpression, opKey string, op Op) (exp 
 		exp = lhs.RegexpNotILike(op[opKey])
 	case betweenStr:
 		rangeVal, ok := op[opKey].(RangeVal)
-		if ok {
-			exp = lhs.Between(rangeVal)
+		if !ok {
+			return nil, errRangeValRequired(opKey, op[opKey])
 		}
+		exp = lhs.Between(rangeVal)
 	case "notbetween":
 		rangeVal, ok := op[opKey].(RangeVal)
-		if ok {
-			exp = lhs.NotBetween(rangeVal)
+		if !ok {
+			return nil, errRangeValRequired(opKey, op[opKey])
 		}
+		exp = lhs.NotBetween(rangeVal)
 	default:
 		err = errors.New("unsupported expression type %s", opKey)
 	}
