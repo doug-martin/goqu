@@ -126,6 +126,16 @@ func (mds *mysqlDialectSuite) TestBitwiseOperations() {
 	)
 }
 
+func (mds *mysqlDialectSuite) TestInsertDefaultValues() {
+	ds := goqu.Dialect("mysql").Insert("test")
+	mds.assertSQL(
+		sqlTestCase{ds: ds, sql: "INSERT INTO `test` () VALUES ()"},
+		sqlTestCase{ds: ds.Rows(goqu.Record{}), sql: "INSERT INTO `test` () VALUES ()"},
+		sqlTestCase{ds: ds.Prepared(true), sql: "INSERT INTO `test` () VALUES ()", isPrepared: true},
+		sqlTestCase{ds: ds.OnConflict(goqu.DoNothing()), sql: "INSERT IGNORE INTO `test` () VALUES ()"},
+	)
+}
+
 func (mds *mysqlDialectSuite) TestUpdateSQL() {
 	ds := mds.GetDs("test").Update()
 	mds.assertSQL(

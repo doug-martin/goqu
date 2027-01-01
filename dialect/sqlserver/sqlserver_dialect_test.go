@@ -151,6 +151,14 @@ func (sds *sqlserverDialectSuite) TestDeleteWithOrderIsAnError() {
 	)
 }
 
+func (sds *sqlserverDialectSuite) TestInsertDefaultValues() {
+	ds := goqu.Dialect("sqlserver").Insert("test")
+	sds.assertSQL(
+		sqlTestCase{ds: ds, sql: `INSERT INTO "test" DEFAULT VALUES`},
+		sqlTestCase{ds: ds.Rows(goqu.Record{}), sql: `INSERT INTO "test" DEFAULT VALUES`},
+	)
+}
+
 func TestDatasetAdapterSuite(t *testing.T) {
 	suite.Run(t, new(sqlserverDialectSuite))
 }
