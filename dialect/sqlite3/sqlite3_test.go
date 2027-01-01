@@ -150,6 +150,83 @@ func (st *sqlite3Suite) TestCompoundQueries() {
 	st.Equal([]int64{6, 7, 8, 9}, ids)
 }
 
+func (st *sqlite3Suite) TestCompoundGrouping() {
+	ints := func(vals ...interface{}) *goqu.SelectDataset {
+		return st.db.From("entry").Select("int").Where(goqu.C("int").In(vals...))
+	}
+	var got []int
+	st.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanVals(&got))
+	st.Equal([]int{2}, got)
+
+	got = nil
+	st.NoError(ints(1).UnionAll(ints(1).Union(ints(1))).ScanVals(&got))
+	st.Equal([]int{1, 1}, got)
+
+	got = nil
+	st.NoError(ints(1).With("q", ints(2, 3)).Union(ints(2)).Intersect(goqu.From("q")).ScanVals(&got))
+	st.Equal([]int{2}, got)
+
+	// the explicit column order differs from the order of the struct fields
+	type row struct {
+		Int int    `db:"int"`
+		ID  uint32 `db:"id"`
+	}
+	cols := func(vals ...interface{}) *goqu.SelectDataset {
+		return ints(vals...).Select("int", "id")
+	}
+	var rows []row
+	st.NoError(cols(1).Union(cols(2)).Intersect(cols(2)).ScanStructs(&rows))
+	st.Equal([]row{{Int: 2, ID: 3}}, rows)
+
+	var one row
+	found, err := cols(1).Union(cols(2)).Intersect(cols(2)).ScanStruct(&one)
+	st.NoError(err)
+	st.True(found)
+	st.Equal(row{Int: 2, ID: 3}, one)
+
+	// a subset of the struct fields
+	rows = nil
+	st.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanStructs(&rows))
+	st.Equal([]row{{Int: 2}}, rows)
+
+	// the first dataset has no explicit select, so the struct columns have to be selected from it
+	type idRow struct {
+		ID uint32 `db:"id"`
+	}
+	all := st.db.From("entry")
+	id := func(n int) *goqu.SelectDataset { return all.Select("id").Where(goqu.C("int").Eq(n)) }
+	var ids []idRow
+	st.NoError(all.Union(id(1)).Intersect(id(2)).ScanStructs(&ids))
+	st.Equal([]idRow{{ID: 3}}, ids)
+
+	var first idRow
+	found, err = all.Union(id(1)).Intersect(id(2)).Union(id(2)).Intersect(id(2)).ScanStruct(&first)
+	st.NoError(err)
+	st.True(found)
+	st.Equal(idRow{ID: 3}, first)
+}
+
+func (st *sqlite3Suite) TestCompoundCollation() {
+	// which rows a distinct compound removes depends on the collation, so it has to keep its grouping
+	lower := st.db.Select(goqu.L("'a' COLLATE BINARY"))
+	upper := st.db.Select(goqu.L("'A' COLLATE NOCASE"))
+	var got []string
+	st.NoError(lower.Union(upper.Union(lower)).ScanVals(&got))
+	st.Equal([]string{"a"}, got)
+}
+
+func (st *sqlite3Suite) TestRecursiveCompound() {
+	// sqlite only allows the recursive table in the top level selects of a recursive CTE
+	step := func(limit int) *goqu.SelectDataset {
+		return st.db.From("n").Select(goqu.L("x + 1")).Where(goqu.C("x").Lt(limit))
+	}
+	var got []int
+	st.NoError(st.db.From("n").
+		WithRecursive("n(x)", st.db.Select(goqu.L("1")).UnionAll(step(3).UnionAll(step(2)))).
+		ScanVals(&got))
+	st.ElementsMatch([]int{1, 2, 2, 3, 3}, got)
+}
+
 func (st *sqlite3Suite) TestQuery() {
 	ds := st.db.From("entry")
 	floatVal := float64(0)

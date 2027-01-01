@@ -289,6 +289,62 @@ func (pt *postgresTest) TestCount() {
 	pt.Equal(int64(0), count)
 }
 
+func (pt *postgresTest) TestCompoundGrouping() {
+	ints := func(vals ...interface{}) *goqu.SelectDataset {
+		return pt.db.From("entry").Select("int").Where(goqu.C("int").In(vals...))
+	}
+	var got []int
+	pt.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanVals(&got))
+	pt.Equal([]int{2}, got)
+
+	got = nil
+	pt.NoError(ints(1).UnionAll(ints(1).Union(ints(1))).ScanVals(&got))
+	pt.Equal([]int{1, 1}, got)
+
+	got = nil
+	pt.NoError(ints(1).With("q", ints(2, 3)).Union(ints(2)).Intersect(goqu.From("q")).ScanVals(&got))
+	pt.Equal([]int{2}, got)
+
+	// the explicit column order differs from the order of the struct fields
+	type row struct {
+		Int int    `db:"int"`
+		ID  uint32 `db:"id"`
+	}
+	cols := func(vals ...interface{}) *goqu.SelectDataset {
+		return ints(vals...).Select("int", "id")
+	}
+	var rows []row
+	pt.NoError(cols(1).Union(cols(2)).Intersect(cols(2)).ScanStructs(&rows))
+	pt.Equal([]row{{Int: 2, ID: 3}}, rows)
+
+	var one row
+	found, err := cols(1).Union(cols(2)).Intersect(cols(2)).ScanStruct(&one)
+	pt.NoError(err)
+	pt.True(found)
+	pt.Equal(row{Int: 2, ID: 3}, one)
+
+	// a subset of the struct fields
+	rows = nil
+	pt.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanStructs(&rows))
+	pt.Equal([]row{{Int: 2}}, rows)
+
+	// the first dataset has no explicit select, so the struct columns have to be selected from it
+	type idRow struct {
+		ID uint32 `db:"id"`
+	}
+	all := pt.db.From("entry")
+	id := func(n int) *goqu.SelectDataset { return all.Select("id").Where(goqu.C("int").Eq(n)) }
+	var ids []idRow
+	pt.NoError(all.Union(id(1)).Intersect(id(2)).ScanStructs(&ids))
+	pt.Equal([]idRow{{ID: 3}}, ids)
+
+	var first idRow
+	found, err = all.Union(id(1)).Intersect(id(2)).Union(id(2)).Intersect(id(2)).ScanStruct(&first)
+	pt.NoError(err)
+	pt.True(found)
+	pt.Equal(idRow{ID: 3}, first)
+}
+
 func (pt *postgresTest) TestInsert() {
 	ds := pt.db.From("entry")
 	now := time.Now()

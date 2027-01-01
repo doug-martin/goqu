@@ -20,6 +20,8 @@ type SelectDataset struct {
 	// implicitDialect is true when the dialect came from the package level default (goqu.From/goqu.Select)
 	// rather than being chosen explicitly.
 	implicitDialect bool
+	// groupedUnion is the dataset that was wrapped in a subselect to keep a UNION grouped before an INTERSECT.
+	groupedUnion *SelectDataset
 }
 
 var ErrQueryFactoryNotFoundError = errors.New(
@@ -108,6 +110,7 @@ func (sd *SelectDataset) copy(clauses exp.SelectClauses) *SelectDataset {
 		err:          sd.err,
 
 		implicitDialect: sd.implicitDialect,
+		groupedUnion:    sd.groupedUnion,
 	}
 }
 
@@ -529,6 +532,9 @@ func (sd *SelectDataset) UnionAll(other *SelectDataset) *SelectDataset {
 
 // Creates an INTERSECT statement with another dataset.
 // If this or the other dataset has a limit or offset it will use that dataset as a subselect in the FROM clause.
+// If this dataset already has a UNION it is selected from first, so that the INTERSECT applies to the result of the
+// UNION. Clauses added afterwards apply to that outer query, and MySQL and SQL Server require its column names to be
+// unique (SQL Server also requires every column to be named).
 // See examples.
 func (sd *SelectDataset) Intersect(other *SelectDataset) *SelectDataset {
 	return sd.withCompound(exp.IntersectCompoundType, other.CompoundFromSelf())
@@ -536,6 +542,9 @@ func (sd *SelectDataset) Intersect(other *SelectDataset) *SelectDataset {
 
 // Creates an INTERSECT ALL statement with another dataset.
 // If this or the other dataset has a limit or offset it will use that dataset as a subselect in the FROM clause.
+// If this dataset already has a UNION it is selected from first, so that the INTERSECT ALL applies to the result of the
+// UNION. Clauses added afterwards apply to that outer query, and MySQL and SQL Server require its column names to be
+// unique (SQL Server also requires every column to be named).
 // See examples.
 func (sd *SelectDataset) IntersectAll(other *SelectDataset) *SelectDataset {
 	return sd.withCompound(exp.IntersectAllCompoundType, other.CompoundFromSelf())
@@ -544,8 +553,61 @@ func (sd *SelectDataset) IntersectAll(other *SelectDataset) *SelectDataset {
 func (sd *SelectDataset) withCompound(ct exp.CompoundType, other exp.AppendableExpression) *SelectDataset {
 	ce := exp.NewCompoundExpression(ct, other)
 	ret := sd.CompoundFromSelf()
+	if isIntersect(ct) && ret.hasUnion() {
+		// INTERSECT binds tighter than UNION in most databases: a UNION b INTERSECT c is a UNION (b INTERSECT c)
+		ret = ret.groupCompounds()
+	}
 	ret.clauses = ret.clauses.CompoundsAppend(ce)
 	return ret
+}
+
+func isIntersect(ct exp.CompoundType) bool {
+	return ct == exp.IntersectCompoundType || ct == exp.IntersectAllCompoundType
+}
+
+// Selects from the dataset, so that a compound added afterwards applies to all of it. The CTEs and the alias stay on the
+// outer query.
+func (sd *SelectDataset) groupCompounds() *SelectDataset {
+	ret := sd.copy(sd.clauses.ClearCommonTables().SetAlias(nil)).FromSelf()
+	// the source is the copy of the dataset that FromSelf aliased
+	ret.groupedUnion, _ = ret.clauses.From().Columns()[0].(*SelectDataset)
+	for _, cte := range sd.clauses.CommonTables() {
+		ret.clauses = ret.clauses.CommonTablesAppend(cte)
+	}
+	if alias := sd.clauses.Alias(); alias != nil {
+		ret.clauses = ret.clauses.SetAlias(alias)
+	}
+	if !sd.clauses.IsDefaultSelect() {
+		// With a default select ScanStructs would select the struct columns from the outer query only, which no longer
+		// matches the columns of the datasets it is combined with.
+		ret.clauses = ret.clauses.SetSelect(exp.NewColumnListExpression(T("t1").All()))
+	}
+	return ret
+}
+
+// Selects the columns of the struct i. If the dataset wraps a grouped UNION they are also selected by the first query of
+// that UNION, as its other queries may select only those columns.
+func (sd *SelectDataset) selectStruct(i interface{}) *SelectDataset {
+	ret := sd.Select(i)
+	inner := sd.groupedUnion
+	if inner == nil || !inner.clauses.IsDefaultSelect() {
+		return ret
+	}
+	// From may have been replaced since the UNION was grouped
+	if from := sd.clauses.From(); from != nil && len(from.Columns()) == 1 && from.Columns()[0] == inner {
+		ret.clauses = ret.clauses.SetFrom(exp.NewColumnListExpression(inner.selectStruct(i)))
+	}
+	return ret
+}
+
+// Returns true if the dataset is already combined with another one by a UNION or UNION ALL
+func (sd *SelectDataset) hasUnion() bool {
+	for _, ce := range sd.clauses.Compounds() {
+		if !isIntersect(ce.Type()) {
+			return true
+		}
+	}
+	return false
 }
 
 // Used internally to determine if the dataset needs to use iteself as a source.
@@ -673,7 +735,7 @@ func (sd *SelectDataset) ScanStructsContext(ctx context.Context, i interface{}) 
 	}
 	ds := sd
 	if sd.GetClauses().IsDefaultSelect() {
-		ds = sd.Select(i)
+		ds = sd.selectStruct(i)
 	}
 	return ds.Executor().ScanStructsContext(ctx, i)
 }
@@ -700,7 +762,7 @@ func (sd *SelectDataset) ScanStructContext(ctx context.Context, i interface{}) (
 	}
 	ds := sd
 	if sd.GetClauses().IsDefaultSelect() {
-		ds = sd.Select(i)
+		ds = sd.selectStruct(i)
 	}
 	return ds.limitOne().Executor().ScanStructContext(ctx, i)
 }

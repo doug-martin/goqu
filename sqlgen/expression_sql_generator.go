@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1160,13 +1161,38 @@ func (esg *expressionSQLGenerator) compoundExpressionSQL(b sb.SQLBuilder, compou
 	case exp.IntersectAllCompoundType:
 		b.Write(esg.dialectOptions.IntersectAllFragment)
 	}
-	if esg.dialectOptions.WrapCompoundsInParens {
+	switch {
+	case esg.dialectOptions.WrapCompoundsInParens:
 		b.WriteRunes(esg.dialectOptions.LeftParenRune)
 		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
 		b.WriteRunes(esg.dialectOptions.RightParenRune)
-	} else {
+	case needsCompoundGrouping(compound.Type(), compound.RHS()):
+		// without parens the clauses of the nested query would become part of the outer one
+		b.Write(esg.dialectOptions.SelectClause).
+			WriteRunes(esg.dialectOptions.SpaceRune, esg.dialectOptions.StarRune).
+			Write(esg.dialectOptions.FromFragment).
+			WriteRunes(esg.dialectOptions.SpaceRune, esg.dialectOptions.LeftParenRune)
+		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
+		b.WriteRunes(esg.dialectOptions.RightParenRune).Write(esg.dialectOptions.AsFragment)
+		esg.Generate(b, exp.NewIdentifierExpression("", "t1", ""))
+	default:
 		appendNested(b, compound.RHS(), esg.dialect, esg.dialectOptions)
 	}
+}
+
+// needsCompoundGrouping returns true if the right hand side of a compound cannot be written after it without parens,
+// because it has a WITH clause or is itself a compound. The exception is UNION ALL of UNION ALL: it compares no rows, so
+// it means the same with or without parens, and has to stay flat for sqlite to accept it in a recursive CTE. The other
+// operators remove duplicates, where the result can depend on the grouping if the collations differ.
+func needsCompoundGrouping(ct exp.CompoundType, rhs exp.AppendableExpression) bool {
+	ds, ok := rhs.(interface{ GetClauses() exp.SelectClauses })
+	if !ok {
+		return false
+	}
+	c := ds.GetClauses()
+	return len(c.CommonTables()) > 0 || slices.ContainsFunc(c.Compounds(), func(ce exp.CompoundExpression) bool {
+		return ct != exp.UnionAllCompoundType || ce.Type() != ct
+	})
 }
 
 // Generates SQL for a CaseExpression

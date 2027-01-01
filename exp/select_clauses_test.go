@@ -68,6 +68,15 @@ func (scs *selectClausesSuite) TestSelectAppend() {
 	scs.Equal(exp.NewColumnListExpression(exp.Star(), "a"), c2.Select())
 }
 
+func (scs *selectClausesSuite) TestClearCommonTables() {
+	cte := exp.NewCommonTableExpression(true, "test", exp.NewLiteralExpression(`SELECT * FROM "foo"`))
+	c := exp.NewSelectClauses().CommonTablesAppend(cte)
+	c2 := c.ClearCommonTables()
+
+	scs.Equal([]exp.CommonTableExpression{cte}, c.CommonTables())
+	scs.Empty(c2.CommonTables())
+}
+
 func (scs *selectClausesSuite) TestSetSelect() {
 	c := exp.NewSelectClauses()
 	c2 := c.SetSelect(exp.NewColumnListExpression("a"))
@@ -595,7 +604,7 @@ func (scs *selectClausesSuite) TestSetLock() {
 }
 
 func (scs *selectClausesSuite) TestCommonTables() {
-	cte := exp.NewCommonTableExpression(true, "test", newTestAppendableExpression(`SELECT * FROM "foo"`, []interface{}{}))
+	cte := exp.NewCommonTableExpression(true, "test", exp.NewLiteralExpression(`SELECT * FROM "foo"`))
 
 	c := exp.NewSelectClauses()
 	c2 := c.CommonTablesAppend(cte)
