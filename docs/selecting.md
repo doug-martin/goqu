@@ -761,6 +761,10 @@ Output:
 SELECT * FROM "test" OFFSET 2
 ```
 
+NOTE: `mysql` and `sqlite3` do not support an `OFFSET` without a `LIMIT`, so the largest limit is added
+(``SELECT * FROM `test` LIMIT 18446744073709551615 OFFSET 2`` on `mysql`, `LIMIT -1` on `sqlite3`). `LimitAll()` is
+written the same way. Set the `UnlimitedLimitFragment` dialect option for a custom dialect with the same restriction.
+
 NOTE: dialects that paginate with `OFFSET ... FETCH` instead of `LIMIT` (for example `sqlserver`) require an `ORDER BY`
 when an offset is used, otherwise `ToSQL` returns an error. See [Dialect](./dialect.md#custom-dialects) for databases
 that only support `OFFSET ... FETCH`.

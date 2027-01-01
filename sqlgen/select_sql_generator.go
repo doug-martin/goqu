@@ -84,7 +84,7 @@ func (ssg *selectSQLGenerator) Generate(b sb.SQLBuilder, clauses exp.SelectClaus
 		case OrderWithOffsetFetchSQLFragment:
 			ssg.OrderWithOffsetFetchSQL(b, clauses.Order(), clauses.Offset(), clauses.Limit())
 		case LimitSQLFragment:
-			ssg.LimitSQL(b, clauses.Limit())
+			ssg.LimitSQL(b, ssg.limitOf(clauses))
 		case OffsetSQLFragment:
 			ssg.OffsetSQL(b, clauses.Offset())
 		case ForSQLFragment:
@@ -206,6 +206,14 @@ func (ssg *selectSQLGenerator) QualifySQL(b sb.SQLBuilder, qualify exp.Expressio
 			b.SetError(ErrQualifyNotSupported(ssg.Dialect()))
 		}
 	}
+}
+
+// Returns the limit of the select, or LIMIT ALL if it only has an offset and the dialect needs a limit to use it
+func (ssg *selectSQLGenerator) limitOf(clauses exp.SelectClauses) interface{} {
+	if clauses.Limit() == nil && clauses.Offset() > 0 && len(ssg.DialectOptions().UnlimitedLimitFragment) > 0 {
+		return limitAll
+	}
+	return clauses.Limit()
 }
 
 // Generates the OFFSET clause for an SQL statement

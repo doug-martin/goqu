@@ -240,11 +240,23 @@ func (csg *commonSQLGenerator) LimitSQL(b sb.SQLBuilder, limit interface{}) {
 		if csg.dialectOptions.SurroundLimitWithParentheses {
 			b.WriteRunes(csg.dialectOptions.LeftParenRune)
 		}
-		csg.esg.Generate(b, limit)
+		if unlimited := csg.dialectOptions.UnlimitedLimitFragment; len(unlimited) > 0 && isLimitAll(limit) {
+			b.Write(unlimited)
+		} else {
+			csg.esg.Generate(b, limit)
+		}
 		if csg.dialectOptions.SurroundLimitWithParentheses {
 			b.WriteRunes(csg.dialectOptions.RightParenRune)
 		}
 	}
+}
+
+// limitAll is the limit set by the LimitAll method of the datasets
+var limitAll = exp.NewLiteralExpression("ALL")
+
+func isLimitAll(limit interface{}) bool {
+	l, ok := limit.(exp.LiteralExpression)
+	return ok && l.Literal() == limitAll.Literal() && len(l.Args()) == 0
 }
 
 func (csg *commonSQLGenerator) UpdateExpressionSQL(b sb.SQLBuilder, updates ...exp.UpdateExpression) {

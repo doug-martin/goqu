@@ -310,6 +310,19 @@ func (st *sqlite3Suite) TestCount() {
 	st.Equal(int64(0), count)
 }
 
+func (st *sqlite3Suite) TestOffsetWithoutLimit() {
+	ds := st.db.From("entry").Select("int").Order(goqu.C("int").Asc())
+	for _, prepared := range []bool{false, true} {
+		var ints []int
+		st.NoError(ds.Offset(7).Prepared(prepared).ScanVals(&ints))
+		st.Equal([]int{7, 8, 9}, ints)
+
+		ints = nil
+		st.NoError(ds.LimitAll().Prepared(prepared).ScanVals(&ints))
+		st.Len(ints, 10)
+	}
+}
+
 func (st *sqlite3Suite) TestInsert() {
 	ds := st.db.From("entry")
 	now := time.Now()
