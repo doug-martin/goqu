@@ -101,15 +101,15 @@ func (isg *insertSQLGenerator) InsertSQL(b sb.SQLBuilder, ic exp.InsertClauses) 
 			b.SetError(err)
 			return
 		}
-		isg.InsertExpressionSQL(b, ie)
+		isg.insertExpressionSQL(b, ie, ic.OnConflict())
 	case ic.HasCols() && ic.HasVals():
 		isg.insertColumnsSQL(b, ic.Cols())
 		isg.insertValuesSQL(b, ic.Vals())
 	case ic.HasCols() && ic.HasFrom():
 		isg.insertColumnsSQL(b, ic.Cols())
-		isg.insertFromSQL(b, ic.From())
+		isg.insertFromSQL(b, ic.From(), ic.OnConflict())
 	case ic.HasFrom():
-		isg.insertFromSQL(b, ic.From())
+		isg.insertFromSQL(b, ic.From(), ic.OnConflict())
 	default:
 		isg.defaultValuesSQL(b)
 	}
@@ -120,10 +120,14 @@ func (isg *insertSQLGenerator) InsertSQL(b sb.SQLBuilder, ic exp.InsertClauses) 
 	isg.onConflictSQL(b, ic.OnConflict())
 }
 
-func (isg *insertSQLGenerator) InsertExpressionSQL(b sb.SQLBuilder, ie exp.InsertExpression) {
+func (isg *insertSQLGenerator) insertExpressionSQL(
+	b sb.SQLBuilder,
+	ie exp.InsertExpression,
+	conflict exp.ConflictExpression,
+) {
 	switch {
 	case ie.IsInsertFrom():
-		isg.insertFromSQL(b, ie.From())
+		isg.insertFromSQL(b, ie.From(), conflict)
 	case ie.IsEmpty():
 		isg.defaultValuesSQL(b)
 	default:
@@ -137,9 +141,43 @@ func (isg *insertSQLGenerator) defaultValuesSQL(b sb.SQLBuilder) {
 	b.Write(isg.DialectOptions().DefaultValuesFragment)
 }
 
-func (isg *insertSQLGenerator) insertFromSQL(b sb.SQLBuilder, ae exp.AppendableExpression) {
-	b.WriteRunes(isg.DialectOptions().SpaceRune)
-	appendNested(b, ae, isg.Dialect(), isg.DialectOptions())
+func (isg *insertSQLGenerator) insertFromSQL(
+	b sb.SQLBuilder,
+	ae exp.AppendableExpression,
+	conflict exp.ConflictExpression,
+) {
+	do := isg.DialectOptions()
+	b.WriteRunes(do.SpaceRune)
+	if conflict == nil || !do.InsertSelectOnConflictNeedsWhere || canPrecedeOnConflict(ae) {
+		appendNested(b, ae, isg.Dialect(), do)
+		return
+	}
+	b.Write(do.SelectClause).WriteRunes(do.SpaceRune, do.StarRune).
+		Write(do.FromFragment).WriteRunes(do.SpaceRune, do.LeftParenRune)
+	appendNested(b, ae, isg.Dialect(), do)
+	b.WriteRunes(do.RightParenRune).Write(do.WhereFragment).WriteStrings("1")
+}
+
+// canPrecedeOnConflict returns true if ae is a select that has a clause after its FROM clause, so a following ON cannot be
+// parsed as a join condition.
+func canPrecedeOnConflict(ae exp.AppendableExpression) bool {
+	ds, ok := ae.(interface{ GetClauses() exp.SelectClauses })
+	if !ok {
+		return false
+	}
+	c := ds.GetClauses()
+	if isNotEmpty(c.Order()) || c.HasLimit() {
+		return true
+	}
+	if len(c.Compounds()) > 0 {
+		// the last select of the compound could end with its FROM clause
+		return false
+	}
+	return (c.Where() != nil && !c.Where().IsEmpty()) || isNotEmpty(c.GroupBy())
+}
+
+func isNotEmpty(cols exp.ColumnListExpression) bool {
+	return cols != nil && !cols.IsEmpty()
 }
 
 // Adds the columns list to an insert statement
