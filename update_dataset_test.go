@@ -541,6 +541,17 @@ func (uds *updateDatasetSuite) TestToSQL_withNilValues() {
 			ds:  goqu.Update("items").Set(nilRecord),
 			err: "goqu: unsupported update interface type nil *exp.Record",
 		},
+		{
+			ds:  goqu.Update("items").Set([]exp.UpdateExpression{nil}),
+			err: "goqu: unsupported update interface type <nil>",
+		},
+		{
+			ds: goqu.Update("items").Set([]exp.UpdateExpression{
+				goqu.C("name").Set("a"),
+				nil,
+			}),
+			err: "goqu: unsupported update interface type <nil>",
+		},
 	} {
 		sql, args, err := tc.ds.ToSQL()
 		uds.Empty(sql)

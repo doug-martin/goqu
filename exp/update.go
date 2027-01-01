@@ -21,6 +21,11 @@ func set(col IdentifierExpression, val interface{}) UpdateExpression {
 
 func NewUpdateExpressions(update interface{}) (updates []UpdateExpression, err error) {
 	if us, ok := update.([]UpdateExpression); ok {
+		for _, u := range us {
+			if util.IsNil(reflect.ValueOf(u)) {
+				return nil, errUnsupportedUpdateType(u, reflect.Indirect(reflect.ValueOf(u)))
+			}
+		}
 		updates = append(updates, us...)
 		return updates, nil
 	}

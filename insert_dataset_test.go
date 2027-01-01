@@ -656,6 +656,12 @@ func (ids *insertDatasetSuite) TestToSQL_withNilValues() {
 			ds:  goqu.Insert("items").Rows(goqu.Record{"name": "a"}).OnConflict(goqu.DoUpdate("name", nilItem)),
 			err: "goqu: unsupported update interface type nil *goqu_test.item",
 		},
+		{
+			ds: goqu.Insert("items").Rows(goqu.Record{"name": "a"}).OnConflict(
+				goqu.DoUpdate("name", []exp.UpdateExpression{nil}),
+			),
+			err: "goqu: unsupported update interface type <nil>",
+		},
 	} {
 		sql, args, err := tc.ds.ToSQL()
 		ids.Empty(sql)

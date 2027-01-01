@@ -39,6 +39,18 @@ func (uets *updateExpressionTestSuite) TestNewUpdateExpressions_withNilValues() 
 
 	_, err = exp.NewUpdateExpressions(nilUpdate)
 	uets.EqualError(err, "goqu: unsupported update interface type nil *exp_test.nilPointerUpdateExpression")
+
+	_, err = exp.NewUpdateExpressions([]exp.UpdateExpression{nil})
+	uets.EqualError(err, "goqu: unsupported update interface type <nil>")
+
+	_, err = exp.NewUpdateExpressions([]exp.UpdateExpression{nilUpdate})
+	uets.EqualError(err, "goqu: unsupported update interface type nil *exp_test.nilPointerUpdateExpression")
+
+	_, err = exp.NewUpdateExpressions([]exp.UpdateExpression{
+		exp.NewIdentifierExpression("", "", "c").Set("a"),
+		nil,
+	})
+	uets.EqualError(err, "goqu: unsupported update interface type <nil>")
 }
 
 func (uets *updateExpressionTestSuite) TestNewUpdateExpressions_withRecords() {
