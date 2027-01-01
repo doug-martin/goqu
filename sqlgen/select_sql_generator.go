@@ -1,6 +1,8 @@
 package sqlgen
 
 import (
+	"slices"
+
 	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/doug-martin/goqu/v9/internal/errors"
 	"github.com/doug-martin/goqu/v9/internal/sb"
@@ -79,6 +81,7 @@ func (ssg *selectSQLGenerator) Generate(b sb.SQLBuilder, clauses exp.SelectClaus
 			ssg.WindowSQL(b, clauses.Windows())
 		case CompoundsSQLFragment:
 			ssg.CompoundsSQL(b, clauses.Compounds())
+			ssg.endLimitCompoundSQL(b, clauses)
 		case OrderSQLFragment:
 			ssg.OrderSQL(b, clauses.Order())
 		case OrderWithOffsetFetchSQLFragment:
@@ -140,6 +143,11 @@ func (ssg *selectSQLGenerator) SelectSQL(b sb.SQLBuilder, clauses exp.SelectClau
 
 // Adds the SELECT clause along with LIMIT to a SQL statement (e.g. MSSQL dialect: SELECT TOP 10 ...)
 func (ssg *selectSQLGenerator) SelectWithLimitSQL(b sb.SQLBuilder, clauses exp.SelectClauses) {
+	if ssg.limitsCompound(clauses) {
+		ssg.beginLimitCompoundSQL(b, clauses.Limit())
+		ssg.SelectSQL(b, clauses)
+		return
+	}
 	b.Write(ssg.DialectOptions().SelectClause).WriteRunes(ssg.DialectOptions().SpaceRune)
 	// DISTINCT has to come before TOP: SELECT DISTINCT TOP (n) ...
 	ssg.distinctSQL(b, clauses)
@@ -151,6 +159,30 @@ func (ssg *selectSQLGenerator) SelectWithLimitSQL(b sb.SQLBuilder, clauses exp.S
 		b.WriteRunes(ssg.DialectOptions().SpaceRune)
 	}
 	ssg.selectColumnsSQL(b, clauses)
+}
+
+// Returns true if the limit is written after SELECT and has to be applied to a compound. There it would only limit the
+// first query of the compound.
+func (ssg *selectSQLGenerator) limitsCompound(clauses exp.SelectClauses) bool {
+	order := ssg.DialectOptions().SelectSQLOrder
+	return len(clauses.Compounds()) > 0 && clauses.Limit() != nil && clauses.Offset() == 0 &&
+		slices.Contains(order, SelectWithLimitSQLFragment) && slices.Contains(order, CompoundsSQLFragment)
+}
+
+// Starts a select that limits the result of a compound: SELECT TOP (n) * FROM (<compound>) AS "t1"
+func (ssg *selectSQLGenerator) beginLimitCompoundSQL(b sb.SQLBuilder, limit interface{}) {
+	do := ssg.DialectOptions()
+	b.Write(do.SelectClause).WriteRunes(do.SpaceRune)
+	ssg.LimitSQL(b, limit)
+	b.WriteRunes(do.SpaceRune, do.StarRune).Write(do.FromFragment).WriteRunes(do.SpaceRune, do.LeftParenRune)
+}
+
+func (ssg *selectSQLGenerator) endLimitCompoundSQL(b sb.SQLBuilder, clauses exp.SelectClauses) {
+	if !ssg.limitsCompound(clauses) {
+		return
+	}
+	b.WriteRunes(ssg.DialectOptions().RightParenRune).Write(ssg.DialectOptions().AsFragment)
+	ssg.ExpressionSQLGenerator().Generate(b, exp.NewIdentifierExpression("", "t1", ""))
 }
 
 // Generates the JOIN clauses for an SQL statement

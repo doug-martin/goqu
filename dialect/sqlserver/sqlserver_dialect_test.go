@@ -82,6 +82,42 @@ func (sds *sqlserverDialectSuite) TestSelectDistinctWithLimit() {
 	)
 }
 
+func (sds *sqlserverDialectSuite) TestCompoundWithLimit() {
+	union := sds.GetDs("a").Select("id").Union(sds.GetDs("b").Select("id"))
+	sds.assertSQL(
+		// TOP only limits the query it is written in, so it has to be applied to the whole UNION
+		sqlTestCase{
+			ds:  union.Limit(2),
+			sql: `SELECT  TOP (2) * FROM (SELECT "id" FROM "a" UNION (SELECT "id" FROM "b")) AS "t1"`,
+		},
+		sqlTestCase{
+			ds: union.Order(goqu.C("id").Asc()).Limit(2),
+			sql: `SELECT  TOP (2) * FROM (SELECT "id" FROM "a" UNION (SELECT "id" FROM "b")) AS "t1"` +
+				` ORDER BY "id" ASC`,
+		},
+		sqlTestCase{
+			ds: sds.GetDs("a").Distinct().Where(goqu.C("id").Gt(5)).Union(sds.GetDs("b")).Limit(2).Prepared(true),
+			sql: `SELECT  TOP (@p1) * FROM (SELECT DISTINCT * FROM "a" WHERE ("id" > @p2)` +
+				` UNION (SELECT * FROM "b")) AS "t1"`,
+			isPrepared: true,
+			args:       []interface{}{int64(2), int64(5)},
+		},
+		// the limits of the combined queries stay with them
+		sqlTestCase{
+			ds: sds.GetDs("a").Limit(1).Union(sds.GetDs("b").Limit(3)).Limit(2),
+			sql: `SELECT  TOP (2) * FROM (SELECT * FROM (SELECT  TOP (1) * FROM "a") AS "t1"` +
+				` UNION (SELECT * FROM (SELECT  TOP (3) * FROM "b") AS "t1")) AS "t1"`,
+		},
+		// without a limit, or with an offset, FETCH already applies to the whole UNION
+		sqlTestCase{ds: union, sql: `SELECT "id" FROM "a" UNION (SELECT "id" FROM "b")`},
+		sqlTestCase{
+			ds: union.Order(goqu.C("id").Asc()).Offset(1).Limit(2),
+			sql: `SELECT "id" FROM "a" UNION (SELECT "id" FROM "b")` +
+				` ORDER BY "id" ASC OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY`,
+		},
+	)
+}
+
 func (sds *sqlserverDialectSuite) TestDeleteWithLimit() {
 	ds := goqu.Dialect("sqlserver").Delete("test")
 	sds.assertSQL(

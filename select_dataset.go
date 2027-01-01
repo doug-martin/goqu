@@ -3,11 +3,13 @@ package goqu
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/doug-martin/goqu/v9/exec"
 	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/doug-martin/goqu/v9/internal/errors"
 	"github.com/doug-martin/goqu/v9/internal/sb"
+	"github.com/doug-martin/goqu/v9/sqlgen"
 )
 
 // Dataset for creating and/or executing SELECT SQL statements.
@@ -483,6 +485,9 @@ func (sd *SelectDataset) ClearOrder() *SelectDataset {
 }
 
 // Adds a LIMIT clause. If the LIMIT is currently set it replaces it. See examples.
+//
+// On sqlserver a limit on a compound query (e.g. UNION) without an offset selects from the compound as a derived table,
+// so every column needs a unique name and ORDER BY has to use those names without a table qualifier.
 func (sd *SelectDataset) Limit(limit uint) *SelectDataset {
 	if limit > 0 {
 		return sd.copy(sd.clauses.SetLimit(limit))
@@ -794,7 +799,19 @@ func (sd *SelectDataset) limitOne() *SelectDataset {
 	if limit, ok := sd.clauses.Limit().(uint); ok && limit == 0 {
 		return sd
 	}
+	// Here the limit would wrap an unlimited compound in a derived table, which needs a unique name for every column.
+	// The scan only reads the first row, so the query is left as it is.
+	c := sd.clauses
+	if c.Limit() == nil && c.Offset() == 0 && len(c.Compounds()) > 0 && sd.limitsAfterSelect() {
+		return sd
+	}
 	return sd.Limit(1)
+}
+
+// limitsAfterSelect returns true if the dialect writes the limit after SELECT, e.g. SELECT TOP (n) on sqlserver.
+func (sd *SelectDataset) limitsAfterSelect() bool {
+	d, ok := sd.dialect.(*sqlDialect)
+	return ok && slices.Contains(d.dialectOptions.SelectSQLOrder, sqlgen.SelectWithLimitSQLFragment)
 }
 
 // Generates the SELECT sql for this dataset and uses Exec#ScanVals to scan the results into a slice of primitive values

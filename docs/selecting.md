@@ -727,6 +727,17 @@ Output:
 SELECT * FROM "test" LIMIT 10
 ```
 
+On `sqlserver` a limit on a compound query (`Union`, `Intersect`, ...) without an offset applies to the whole compound, which is
+selected from as a derived table:
+
+```sql
+SELECT  TOP (10) * FROM (SELECT "id" FROM "a" UNION (SELECT "id" FROM "b")) AS "t1" ORDER BY "id" ASC
+```
+
+SQL Server requires every column of a derived table to have a unique name, so alias expressions (e.g.
+`goqu.COUNT("*").As("count")`), and `ORDER BY` has to use those names without a table qualifier (`goqu.C("id")`, not
+`goqu.I("a.id")`). `ScanVal` and `ScanStruct` do not add their own limit to a compound without one.
+
 `Limit(0)` removes the limit. Use `LimitZero` to force a `LIMIT 0` (for example to get the columns of a query without any
 rows):
 
