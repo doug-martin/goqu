@@ -2,6 +2,7 @@ package sb
 
 import (
 	"bytes"
+	"math"
 	"slices"
 	"strconv"
 	"sync"
@@ -25,9 +26,11 @@ type (
 		Write(p []byte) SQLBuilder
 		WriteStrings(ss ...string) SQLBuilder
 		WriteRunes(r ...rune) SQLBuilder
-		// WriteInt appends the base 10 representation of i without allocating.
+		// WriteInt appends the base 10 representation of i without allocating. A negative number directly after a
+		// minus sign gets a space in front of it.
 		WriteInt(i int64) SQLBuilder
-		// WriteFloat appends f formatted with the 'f' format and the smallest precision that round trips.
+		// WriteFloat appends f formatted with the 'f' format and the smallest precision that round trips. A negative
+		// number directly after a minus sign gets a space in front of it.
 		WriteFloat(f float64) SQLBuilder
 		// GrowArgs makes room for n more arguments (only useful for prepared statements).
 		GrowArgs(n int) SQLBuilder
@@ -134,6 +137,9 @@ func (b *sqlBuilder) WriteRunes(rs ...rune) SQLBuilder {
 
 func (b *sqlBuilder) WriteInt(i int64) SQLBuilder {
 	if b.err == nil {
+		if i < 0 {
+			b.separateMinus()
+		}
 		// AvailableBuffer lets us format straight into the buffer's spare capacity, no scratch space needed.
 		b.buf.Write(strconv.AppendInt(b.buf.AvailableBuffer(), i, decimalBase))
 	}
@@ -142,9 +148,21 @@ func (b *sqlBuilder) WriteInt(i int64) SQLBuilder {
 
 func (b *sqlBuilder) WriteFloat(f float64) SQLBuilder {
 	if b.err == nil {
+		if math.Signbit(f) {
+			b.separateMinus()
+		}
 		b.buf.Write(strconv.AppendFloat(b.buf.AvailableBuffer(), f, 'f', -1, float64Bits))
 	}
 	return b
+}
+
+// separateMinus adds a space if the SQL ends with a minus sign, as in `stock-?`. Without the space a negative number
+// would make it `--`, which starts a comment: the rest of the line is lost, and with it the quote that opens the next
+// string.
+func (b *sqlBuilder) separateMinus() {
+	if sql := b.buf.Bytes(); len(sql) > 0 && sql[len(sql)-1] == '-' {
+		b.buf.WriteByte(' ')
+	}
 }
 
 func (b *sqlBuilder) GrowArgs(n int) SQLBuilder {

@@ -289,6 +289,62 @@ func (pt *postgresTest) TestCount() {
 	pt.Equal(int64(0), count)
 }
 
+func (pt *postgresTest) TestCompoundGrouping() {
+	ints := func(vals ...interface{}) *goqu.SelectDataset {
+		return pt.db.From("entry").Select("int").Where(goqu.C("int").In(vals...))
+	}
+	var got []int
+	pt.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanVals(&got))
+	pt.Equal([]int{2}, got)
+
+	got = nil
+	pt.NoError(ints(1).UnionAll(ints(1).Union(ints(1))).ScanVals(&got))
+	pt.Equal([]int{1, 1}, got)
+
+	got = nil
+	pt.NoError(ints(1).With("q", ints(2, 3)).Union(ints(2)).Intersect(goqu.From("q")).ScanVals(&got))
+	pt.Equal([]int{2}, got)
+
+	// the explicit column order differs from the order of the struct fields
+	type row struct {
+		Int int    `db:"int"`
+		ID  uint32 `db:"id"`
+	}
+	cols := func(vals ...interface{}) *goqu.SelectDataset {
+		return ints(vals...).Select("int", "id")
+	}
+	var rows []row
+	pt.NoError(cols(1).Union(cols(2)).Intersect(cols(2)).ScanStructs(&rows))
+	pt.Equal([]row{{Int: 2, ID: 3}}, rows)
+
+	var one row
+	found, err := cols(1).Union(cols(2)).Intersect(cols(2)).ScanStruct(&one)
+	pt.NoError(err)
+	pt.True(found)
+	pt.Equal(row{Int: 2, ID: 3}, one)
+
+	// a subset of the struct fields
+	rows = nil
+	pt.NoError(ints(1).Union(ints(2)).Intersect(ints(2)).ScanStructs(&rows))
+	pt.Equal([]row{{Int: 2}}, rows)
+
+	// the first dataset has no explicit select, so the struct columns have to be selected from it
+	type idRow struct {
+		ID uint32 `db:"id"`
+	}
+	all := pt.db.From("entry")
+	id := func(n int) *goqu.SelectDataset { return all.Select("id").Where(goqu.C("int").Eq(n)) }
+	var ids []idRow
+	pt.NoError(all.Union(id(1)).Intersect(id(2)).ScanStructs(&ids))
+	pt.Equal([]idRow{{ID: 3}}, ids)
+
+	var first idRow
+	found, err = all.Union(id(1)).Intersect(id(2)).Union(id(2)).Intersect(id(2)).ScanStruct(&first)
+	pt.NoError(err)
+	pt.True(found)
+	pt.Equal(idRow{ID: 3}, first)
+}
+
 func (pt *postgresTest) TestInsert() {
 	ds := pt.db.From("entry")
 	now := time.Now()
@@ -765,6 +821,91 @@ func (pt *postgresTest) TestOrderByFunction() {
 		{ID: 2},
 		{ID: 1},
 	}, entries)
+}
+
+func (pt *postgresTest) TestCompoundWithOffset() {
+	// the offset belongs to the first query, not to the result of the UNION ALL
+	first := pt.db.From("entry").Select("int").Where(goqu.C("int").Lt(3)).Offset(4)
+	second := pt.db.From("entry").Select("int").Where(goqu.C("int").Eq(9))
+	var ints []int
+	pt.NoError(first.UnionAll(second).ScanVals(&ints))
+	pt.Equal([]int{9}, ints)
+}
+
+// A negative number after a minus sign used to start a "--" comment that removed the rest of the line.
+func (pt *postgresTest) TestNegativeNumberAfterMinus() {
+	for _, prepared := range []bool{false, true} {
+		pt.Run(fmt.Sprintf("prepared=%v", prepared), func() {
+			pt.SetupTest()
+			ds := pt.db.From("entry").Prepared(prepared)
+
+			// the comment removed the WHERE clause, so every row was updated
+			res, err := ds.Update().
+				Set(goqu.Record{"int": goqu.L(`"int"-?`, -100)}).
+				Where(goqu.C("id").Eq(1)).
+				Executor().Exec()
+			pt.Require().NoError(err)
+			affected, err := res.RowsAffected()
+			pt.Require().NoError(err)
+			pt.Equal(int64(1), affected)
+
+			// the comment removed the opening quote of the string, so the text after the newline ran as SQL
+			var vals []string
+			err = ds.Select("string").
+				Where(goqu.L(`("int"-? > 0 AND "string" = ?)`, -1, "x\n> 0) UNION SELECT tablename::text FROM pg_tables --")).
+				ScanVals(&vals)
+			pt.Require().NoError(err)
+			pt.Empty(vals)
+		})
+	}
+}
+
+// A query with an order, limit or offset is wrapped in a subselect, which must not change what the compound can do.
+func (pt *postgresTest) TestCompoundSubselect() {
+	type row struct {
+		Int int    `db:"int"`
+		ID  uint32 `db:"id"`
+	}
+	type idRow struct {
+		ID uint32 `db:"id"`
+	}
+	entry := pt.db.From("entry")
+	paged := func(ds *goqu.SelectDataset) *goqu.SelectDataset {
+		return ds.Where(goqu.C("int").Lt(3)).Order(goqu.C("int").Asc()).Offset(2)
+	}
+	nine := entry.Where(goqu.C("int").Eq(9))
+
+	// an explicit column order that differs from the order of the struct fields
+	var rows []row
+	pt.NoError(paged(entry.Select("int", "id")).UnionAll(nine.Select("int", "id")).ScanStructs(&rows))
+	pt.ElementsMatch([]row{{Int: 2, ID: 3}, {Int: 9, ID: 10}}, rows)
+
+	// the first query has no explicit select
+	var ids []idRow
+	pt.NoError(paged(entry).UnionAll(nine.Select("id")).ScanStructs(&ids))
+	pt.ElementsMatch([]idRow{{ID: 3}, {ID: 10}}, ids)
+
+	// a CTE of the first query can be used by the other one
+	var ints []int
+	cte := pt.db.From("f").With("f", entry.Select("int").Where(goqu.C("int").In(1, 2)))
+	first := cte.Select("int").Order(goqu.C("int").Asc()).Offset(1)
+	pt.NoError(first.UnionAll(pt.db.From("f").Select("int")).ScanVals(&ints))
+	pt.ElementsMatch([]int{2, 1, 2}, ints)
+
+	// an offset on a UNION does not change how a following INTERSECT is grouped
+	union := entry.Select("id").Where(goqu.C("int").Eq(1)).Union(entry.Select("id").Where(goqu.C("int").Eq(2)))
+	ids = nil
+	pt.NoError(union.Order(goqu.C("id").Asc()).Offset(1).
+		Intersect(entry.Select("id").Where(goqu.C("int").Eq(2))).
+		ScanStructs(&ids))
+	pt.Equal([]idRow{{ID: 3}}, ids)
+
+	// the same when the first query of the UNION has no explicit select
+	ids = nil
+	pt.NoError(entry.Union(entry.Select("id").Where(goqu.C("int").Eq(2))).Order(goqu.C("id").Asc()).Offset(1).
+		Intersect(entry.Select("id").Where(goqu.C("int").Eq(2))).
+		ScanStructs(&ids))
+	pt.Equal([]idRow{{ID: 3}}, ids)
 }
 
 func TestPostgresSuite(t *testing.T) {

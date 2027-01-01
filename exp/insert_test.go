@@ -58,6 +58,45 @@ func (iets *insertExpressionTestSuite) TestNewInsertExpression_withInvalidValue(
 	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: bool")
 }
 
+func (iets *insertExpressionTestSuite) TestNewInsertExpression_withNilValues() {
+	type testRecord struct {
+		C string `db:"c"`
+	}
+	var nilStruct *testRecord
+	var nilRecord *exp.Record
+	var nilAppendable *testAppendableExpression
+
+	_, err := exp.NewInsertExpression(nil)
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: <nil>")
+
+	_, err = exp.NewInsertExpression(nilStruct)
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *exp_test.testRecord")
+
+	_, err = exp.NewInsertExpression(nilRecord)
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *exp.Record")
+
+	_, err = exp.NewInsertExpression(nilAppendable)
+	iets.EqualError(
+		err,
+		"goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *exp_test.testAppendableExpression",
+	)
+
+	_, err = exp.NewInsertExpression([]*testRecord{nil})
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *exp_test.testRecord")
+
+	_, err = exp.NewInsertExpression([]*testRecord{{C: "a"}, nil})
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *exp_test.testRecord")
+
+	_, err = exp.NewInsertExpression(testRecord{C: "a"}, nil)
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: <nil>")
+
+	_, err = exp.NewInsertExpression(exp.Record{"c": "a"}, nil)
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: <nil>")
+
+	_, err = exp.NewInsertExpression(exp.Record{"c": "a"}, nilRecord)
+	iets.EqualError(err, "goqu: unsupported insert must be map, goqu.Record, or struct type got: nil *exp.Record")
+}
+
 func (iets *insertExpressionTestSuite) TestNewInsertExpression_withDifferentTypes() {
 	_, err := exp.NewInsertExpression(exp.Record{"a": "a1"}, true)
 	iets.EqualError(err, "goqu: rows must be all the same type expected exp.Record got bool")

@@ -526,6 +526,34 @@ func (sst *sqlserverTest) TestTableHints() {
 	sst.Require().NoError(err)
 }
 
+// A negative number after a minus sign used to start a "--" comment that removed the rest of the line.
+func (sst *sqlserverTest) TestNegativeNumberAfterMinus() {
+	for _, prepared := range []bool{false, true} {
+		sst.Run(fmt.Sprintf("prepared=%v", prepared), func() {
+			sst.SetupTest()
+			ds := sst.db.From("entry").Prepared(prepared)
+
+			// the comment removed the WHERE clause, so every row was updated
+			res, err := ds.Update().
+				Set(goqu.Record{"int": goqu.L(`"int"-?`, -100)}).
+				Where(goqu.C("id").Eq(1)).
+				Executor().Exec()
+			sst.Require().NoError(err)
+			affected, err := res.RowsAffected()
+			sst.Require().NoError(err)
+			sst.Equal(int64(1), affected)
+
+			// the comment removed the opening quote of the string, so the text after the newline ran as SQL
+			var vals []string
+			err = ds.Select("string").
+				Where(goqu.L(`("int"-? > 0 AND "string" = ?)`, -1, "x\n> 0) UNION SELECT name FROM sys.tables --")).
+				ScanVals(&vals)
+			sst.Require().NoError(err)
+			sst.Empty(vals)
+		})
+	}
+}
+
 func TestSqlServerSuite(t *testing.T) {
 	suite.Run(t, new(sqlserverTest))
 }

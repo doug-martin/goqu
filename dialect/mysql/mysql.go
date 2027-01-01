@@ -66,8 +66,9 @@ func DialectOptions() *goqu.SQLDialectOptions {
 		'\\': []byte("\\\\"),
 		'\n': []byte("\\n"),
 		'\r': []byte("\\r"),
-		0:    []byte("\\x00"),
-		0x1a: []byte("\\x1a"),
+		// MySQL has no \x escape, it reads '\x00' as the text x00
+		0:    []byte("\\0"),
+		0x1a: []byte("\\Z"),
 	}
 	opts.JoinTypeLookup[exp.StraightJoinType] = []byte(" STRAIGHT_JOIN ")
 	opts.InsertIgnoreClause = []byte("INSERT IGNORE INTO")
