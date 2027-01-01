@@ -1379,6 +1379,13 @@ type (
 		ID     int              `db:"id"`
 		Parent *recursiveOpaque `db:"parent" goqu:"opaque"`
 	}
+	recursiveOnlyCycleUser struct {
+		ID   int                     `db:"id"`
+		Link *recursiveOnlyCycleLink `db:"link"`
+	}
+	recursiveOnlyCycleLink struct {
+		User *recursiveOnlyCycleUser `db:"user"`
+	}
 )
 
 func (rt *reflectTest) TestGetColumnMap_recursiveStructs() {
@@ -1391,6 +1398,8 @@ func (rt *reflectTest) TestGetColumnMap_recursiveStructs() {
 		{val: recursiveUser{}, cols: []string{"id", "team.address.city", "team.billing.city", "team.name"}},
 		{val: RecursiveEmbedded{}, cols: []string{"id"}},
 		{val: recursiveOpaque{}, cols: []string{"id", "parent"}},
+		// a nested struct whose only fields cycle back to a parent is omitted rather than treated as a scalar column
+		{val: recursiveOnlyCycleUser{}, cols: []string{"id"}},
 	} {
 		cm, err := util.GetColumnMap(tc.val)
 		rt.NoError(err)

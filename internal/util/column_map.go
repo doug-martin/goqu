@@ -29,18 +29,24 @@ type (
 )
 
 // parents are the struct types that contain t. A field of one of these types is left out, following it would never end.
-func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string, parents []reflect.Type) ColumnMap {
+func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string, parents []reflect.Type) (ColumnMap, bool) {
 	parents = append(slices.Clip(parents), t)
 	cm, n := ColumnMap{}, t.NumField()
 	var subColMaps []ColumnMap
+	var skippedCycle bool
 	for i := 0; i < n; i++ {
 		f := t.Field(i)
 		// opaque fields (the opaque tag or a registered type) are one column, never flattened
 		opaque := tag.New("goqu", f.Tag).Contains(opaqueTagName) || isOpaqueType(f.Type)
 		if f.Anonymous && !opaque && (f.Type.Kind() == reflect.Struct || f.Type.Kind() == reflect.Ptr) {
 			goquTag := tag.New("db", f.Tag)
-			if !goquTag.Contains("-") && !slices.Contains(parents, structType(f.Type)) {
-				subCm := getStructColumnMap(&f, fieldIndex, goquTag.Values(), prefixes, parents)
+			if !goquTag.Contains("-") {
+				if slices.Contains(parents, structType(f.Type)) {
+					skippedCycle = true
+					continue
+				}
+				subCm, subSkipped := getStructColumnMap(&f, fieldIndex, goquTag.Values(), prefixes, parents)
+				skippedCycle = skippedCycle || subSkipped
 				subColMaps = append(subColMaps, subCm.inheritSkipTags(tag.New("goqu", f.Tag)))
 			}
 		} else if f.PkgPath == "" {
@@ -50,10 +56,12 @@ func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string, parents [
 			if !shouldIgnoreField(dbTag) {
 				if !opaque && !implementsScanner(f.Type) {
 					if slices.Contains(parents, structType(f.Type)) {
+						skippedCycle = true
 						continue
 					}
-					subCm := getStructColumnMap(&f, fieldIndex, []string{columnName}, prefixes, parents)
-					if len(subCm) != 0 {
+					subCm, subSkipped := getStructColumnMap(&f, fieldIndex, []string{columnName}, prefixes, parents)
+					if len(subCm) != 0 || subSkipped {
+						skippedCycle = skippedCycle || subSkipped
 						subColMaps = append(subColMaps, subCm.inheritSkipTags(tag.New("goqu", f.Tag)))
 						continue
 					}
@@ -64,7 +72,7 @@ func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string, parents [
 			}
 		}
 	}
-	return cm.Merge(subColMaps)
+	return cm.Merge(subColMaps), skippedCycle
 }
 
 func (cm ColumnMap) Cols() []string {
@@ -144,7 +152,7 @@ func getStructColumnMap(
 	fieldIndex []int,
 	fieldNames, prefixes []string,
 	parents []reflect.Type,
-) ColumnMap {
+) (ColumnMap, bool) {
 	subFieldIndexes := concatFieldIndexes(fieldIndex, f.Index)
 	subPrefixes := prefixes
 	subPrefixes = append(subPrefixes, fieldNames...)
