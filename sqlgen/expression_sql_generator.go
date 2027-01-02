@@ -712,6 +712,29 @@ func isBoolValue(val any) bool {
 	return reflect.Indirect(reflect.ValueOf(val)).Kind() == reflect.Bool
 }
 
+// literalIsValue returns a bool (or the one a driver.Valuer returns) and nil as literals for IS and IS NOT, because
+// preparing them generates invalid SQL. Other values are returned as they are.
+func (esg *expressionSQLGenerator) literalIsValue(b sb.SQLBuilder, val interface{}) interface{} {
+	if v, ok := val.(driver.Valuer); ok && isBoolValue(val) {
+		dVal, err := v.Value()
+		if err != nil {
+			b.SetError(err)
+			return val
+		}
+		val = dVal
+	}
+	switch {
+	case val == nil:
+		return exp.NewLiteralExpression(string(esg.dialectOptions.Null))
+	case !isBoolValue(val):
+		return val
+	case reflect.Indirect(reflect.ValueOf(val)).Bool():
+		return TrueLiteral
+	default:
+		return FalseLiteral
+	}
+}
+
 // equalsForBoolSQL writes IS / IS NOT with a boolean as a comparison for the UseEqualsForBools dialect option and
 // returns true when it did. IS TRUE is false and IS NOT TRUE is true for a NULL, while = and != are NULL, so a plain
 // comparison would change the result when it is negated or selected. COALESCE keeps it, and writes the left hand side
@@ -758,15 +781,7 @@ func (esg *expressionSQLGenerator) booleanExpressionSQL(b sb.SQLBuilder, operato
 	}
 
 	if (operatorOp == exp.IsOp || operatorOp == exp.IsNotOp) && esg.dialectOptions.UseLiteralIsBools {
-		// these values must be interpolated because preparing them generates invalid SQL
-		switch rhs {
-		case true:
-			rhs = TrueLiteral
-		case false:
-			rhs = FalseLiteral
-		case nil:
-			rhs = exp.NewLiteralExpression(string(esg.dialectOptions.Null))
-		}
+		rhs = esg.literalIsValue(b, rhs)
 	}
 	b.WriteRunes(esg.dialectOptions.SpaceRune)
 
